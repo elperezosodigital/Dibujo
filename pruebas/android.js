@@ -22,31 +22,32 @@ async function conectar() {
   ws.onmessage = e => { const m = JSON.parse(e.data); esperas.get(m.id)?.(m); esperas.delete(m.id); };
   js = f => new Promise((ok, mal) => { const id = ++n; if (ws.readyState !== 1) return mal(new Error('se cerró la conexión con la página')); esperas.set(id, m => m.cerrada ? mal(new Error('se cerró la conexión con la página')) : m.result?.exceptionDetails ? mal(new Error(m.result.exceptionDetails.exception?.description)) : ok(m.result?.result?.value)); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: f, awaitPromise: true, returnByValue: true } })); });
   await hasta('app lista', () => js('document.readyState === "complete" && !!document.querySelector("#acciones button")'));
-  await js('window.fallos = []; addEventListener("error", e => fallos.push(e.message)); addEventListener("unhandledrejection", e => fallos.push(String(e.reason))); addEventListener("pointerdown", e => window.ultimo = [e.clientX, e.clientY, e.pointerType], true); 1');
+  await js('window.fallos = []; addEventListener("error", e => fallos.push(e.message)); addEventListener("unhandledrejection", e => fallos.push(String(e.reason))); addEventListener("pointerdown", e => window.ultimo = [e.clientX, e.clientY, e.pointerType], true); window.sueltos = 0; window.eventos = []; for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => { sueltos++; eventos.push([t, e.pointerType, e.target.id || e.target.textContent.slice(0, 12), Math.round(e.clientX), Math.round(e.clientY), "tam=" + document.getElementById("tam")?.value].join(" ")); }, true); 1');
   await espera(1500);
 }
 async function calibrar() { // dónde empieza la página dentro de la pantalla
   dpr = await js('devicePixelRatio'); const [w, h] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number), x = Math.max(w, h) - 4, y = Math.min(w, h) >> 1;
   await js('window.ultimo = null; 1'); sh(`input tap ${x} ${y}`); const u = await hasta('toque', () => js('window.ultimo')); desp = [x - u[0] * dpr, y - u[1] * dpr];
 }
+const entrar = async orden => { const n = await js('sueltos'); sh(orden); await hasta('que la app reciba: ' + orden, () => js(`sueltos > ${n}`), 30); await js('new Promise(r => setTimeout(() => requestAnimationFrame(() => r(1)), 60))'); }; // un emulador ahogado entrega los toques tarde
 const pant = (x, y) => [Math.round(x * dpr + desp[0]), Math.round(y * dpr + desp[1])];
 async function tocar(sel) {
   const c = await hasta(sel, () => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`));
-  sh(`input tap ${pant(...c).join(' ')}`); await espera(500);
+  await entrar(`input tap ${pant(...c).join(' ')}`); await espera(500);
 }
 async function raya(x1, y1, x2, y2, con = 'stylus', ms = 350) {
   const r = await js('(() => { const r = document.getElementById("vista").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()'), p = (x, y) => pant(r[0] + r[2] * x / 1920, r[1] + r[3] * y / 1440).join(' ');
-  sh(`input ${con} swipe ${p(x1, y1)} ${p(x2, y2)} ${ms}`); await espera(400);
+  await entrar(`input ${con} swipe ${p(x1, y1)} ${p(x2, y2)} ${ms}`); await espera(400);
 }
 const tinta = () => js('(() => { const q = document.getElementById("pintura").getContext("2d").getImageData(0, 0, 1920, 1440).data; let n = 0; for (let i = 3; i < q.length; i += 4) n += q[i]; return n / 255 | 0; })()');
 const util = i => tocar(`#herramientas [data-id=${i}]`), acc = i => tocar(`#acciones [data-id=${i}]`), tam = v => js(`(() => { const e = document.getElementById('tam'); e.value = ${v}; e.oninput(); })()`);
 const ok = t => console.log('ok', t);
-const recibido = () => js('JSON.stringify({ util, color, ops: pagina.ops.map(o => [o.t, o.c, Math.round(o.g), o.pts?.length / 4, ...(o.pts ? [o.pts[0], o.pts[1], o.pts.at(-4), o.pts.at(-3)].map(Math.round) : [])].join(" ")) }, null, 1)'); // lo que la app entendió, para explicar un fallo
+const recibido = () => js('eventos.slice(-30).join("\\n")'); // lo que la app recibió, para explicar un fallo
 const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat /sdcard/v.xml').matchAll(/<node [^>]*>/g)].map(x => x[0]).find(x => re.test(x)); if (!m) return null; const b = m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return [(b[0] + b[2]) / 2 | 0, (b[1] + b[3]) / 2 | 0]; };
 
 (async () => {
   const registro = spawn('adb', ['logcat', '-v', 'time', '-T', '1']); registro.stdout.pipe(fs.createWriteStream(path.join(FOTOS, 'registro.txt'))); process.on('exit', () => registro.kill());
-  if (process.env.REPOSO) await hasta('Android en reposo', () => { const c = Number(sh('cat /proc/loadavg').split(' ')[0]); console.log('carga', c); return c < 3; }, 300);
+  if (process.env.REPOSO) await hasta('Android en reposo', () => { const c = Number(sh('cat /proc/loadavg').split(' ')[0]), t = Number(sh('cat /proc/uptime').split(' ')[0]); console.log('carga', c, 'encendida hace', t | 0); return t > 120 && c < 4; }, 300);
   sh('logcat -b crash -c'); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; svc power stayon true; settings put secure stylus_handwriting_enabled 0');
   adb('install', '-r', path.join(__dirname, '../docs/garabatos.apk')); ok('instalada, WebView ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || [''])[0]);
   await abrir(); foto('1-inicio'); await calibrar(); await tocar('.puerta[data-tema=gatos] button'); await hasta('tema', () => js('!!document.getElementById("vista").getBoundingClientRect().width')); await espera(1500); foto('2-gatos'); ok('tema de gatos');
@@ -68,4 +69,4 @@ const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat
   const mas = nodo(/text="(Add|Done|Agregar|Select|Open)[^"]*"/i); if (mas && !await js('!!document.getElementById("cuantas")')) sh(`input tap ${mas.join(' ')}`);
   await hasta('calcado', () => js('!!document.getElementById("cuantas")'), 30); assert(await tinta() > 1000); await espera(800); foto('8-calcado'); ok('calcado automático desde la galería');
   const todos = [...fallos, ...await js('fallos')]; assert.deepEqual(todos, [], 'errores de la página'); assert.deepEqual(caidas(), [], 'la app se cerró sola'); terminada = true; console.log('todo bien'); process.exit(0);
-})().catch(async e => { try { foto('fallo'); } catch {} console.error(e); try { console.error('recibido', await Promise.race([recibido(), espera(5000)])); } catch (x) { console.error('recibido: sin respuesta', x.message); } try { console.error(sh('logcat -b crash -d -t 40')); } catch {} try { console.error(fs.readFileSync(path.join(FOTOS, 'registro.txt'), 'utf8').split('\n').filter(l => /garabatos|lowmemorykiller: Kill|lmkd.*kill|ANR in|has died|Fatal signal|SIG(SEGV|ILL|ABRT|TRAP)|OutOfMemory|render.?process|Renderer|chromium|Capacitor|WebViewUpdate|Killing/i.test(l) && !/NativeTombstone/.test(l)).slice(-45).join('\n')); console.error(sh('free -m; uptime')); } catch {} process.exit(1); });
+})().catch(async e => { try { foto('fallo'); } catch {} console.error(e); try { console.error('recibido', await Promise.race([recibido(), espera(5000)])); } catch (x) { console.error('recibido: sin respuesta', x.message); } try { console.error(sh('logcat -b crash -d -t 40')); } catch {} try { console.error(fs.readFileSync(path.join(FOTOS, 'registro.txt'), 'utf8').split('\n').filter(l => /garabatos|lowmemorykiller: Kill|lmkd.*kill|ANR in|has died|Fatal signal|SIG(SEGV|ILL|ABRT|TRAP)|OutOfMemory|render.?process|Renderer|chromium|Capacitor|WebViewUpdate|Killing/i.test(l) && !/NativeTombstone|TimedProcessReaper|OomAdjuster|OpenGLRenderer|SystemServerTiming|AiAiEcho/.test(l)).slice(-45).join('\n')); console.error(sh('free -m; uptime')); } catch {} process.exit(1); });
