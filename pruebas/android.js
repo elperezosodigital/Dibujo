@@ -1,10 +1,10 @@
 // Instala docs/garabatos.apk en un emulador de Android y la usa con toques y lápiz del sistema.
 // Uso: FOTOS=carpeta node pruebas/android.js   (con un emulador ya encendido)
-const { execFileSync } = require('child_process'), fs = require('fs'), assert = require('assert'), path = require('path');
+const { execFileSync, spawn } = require('child_process'), fs = require('fs'), assert = require('assert'), path = require('path');
 const APP = 'com.elperezosodigital.garabatos', FOTOS = process.env.FOTOS || 'fotos'; fs.mkdirSync(FOTOS, { recursive: true });
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 27, timeout: 120000 }), sh = c => adb('shell', c).toString().trim();
 const espera = ms => new Promise(r => setTimeout(r, ms));
-const hasta = async (que, f, s = 40) => { for (const t = Date.now(); Date.now() - t < s * 1000; await espera(500)) { try { const v = await f(); if (v) return v; } catch {} } throw new Error('no llegó: ' + que); };
+const hasta = async (que, f, s = 40) => { for (const t = Date.now(); Date.now() - t < s * 1000; await espera(que === 'Android en reposo' ? 15000 : 500)) { try { const v = await f(); if (v) return v; } catch {} } throw new Error('no llegó: ' + que); };
 const foto = n => fs.writeFileSync(path.join(FOTOS, n + '.png'), adb('exec-out', 'screencap', '-p'));
 let js, desp, dpr, terminada = false;
 process.on('exit', c => { if (!terminada && !c) { console.error('la prueba se cortó sin terminar'); process.exitCode = 1; } });
@@ -45,6 +45,8 @@ const recibido = () => js('JSON.stringify({ util, color, ops: pagina.ops.map(o =
 const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat /sdcard/v.xml').matchAll(/<node [^>]*>/g)].map(x => x[0]).find(x => re.test(x)); if (!m) return null; const b = m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return [(b[0] + b[2]) / 2 | 0, (b[1] + b[3]) / 2 | 0]; };
 
 (async () => {
+  const registro = spawn('adb', ['logcat', '-v', 'time', '-T', '1']); registro.stdout.pipe(fs.createWriteStream(path.join(FOTOS, 'registro.txt'))); process.on('exit', () => registro.kill());
+  if (process.env.REPOSO) await hasta('Android en reposo', () => { const c = Number(sh('cat /proc/loadavg').split(' ')[0]); console.log('carga', c); return c < 3; }, 300);
   sh('logcat -b crash -c'); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; svc power stayon true; settings put secure stylus_handwriting_enabled 0');
   adb('install', '-r', path.join(__dirname, '../docs/garabatos.apk')); ok('instalada, WebView ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || [''])[0]);
   await abrir(); foto('1-inicio'); await calibrar(); await tocar('.puerta[data-tema=gatos] button'); await hasta('tema', () => js('!!document.getElementById("vista").getBoundingClientRect().width')); await espera(1500); foto('2-gatos'); ok('tema de gatos');
@@ -66,4 +68,4 @@ const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat
   const mas = nodo(/text="(Add|Done|Agregar|Select|Open)[^"]*"/i); if (mas && !await js('!!document.getElementById("cuantas")')) sh(`input tap ${mas.join(' ')}`);
   await hasta('calcado', () => js('!!document.getElementById("cuantas")'), 30); assert(await tinta() > 1000); await espera(800); foto('8-calcado'); ok('calcado automático desde la galería');
   const todos = [...fallos, ...await js('fallos')]; assert.deepEqual(todos, [], 'errores de la página'); assert.deepEqual(caidas(), [], 'la app se cerró sola'); terminada = true; console.log('todo bien'); process.exit(0);
-})().catch(async e => { try { foto('fallo'); } catch {} console.error(e); try { console.error('recibido', await Promise.race([recibido(), espera(5000)])); } catch {} try { console.error(sh('logcat -b crash -d -t 40')); } catch {} try { console.error(sh(`logcat -d -v time | grep -iE "garabatos|lowmemory|lmkd|ANR|renderer|sandboxed|WebViewFactory|webview_zygote|Force|am_kill|Killing|Process .* died|has died|SIGSEGV|SIGILL|SIGABRT|tombstone|OutOfMemory" | grep -vE "ActivityTaskManager: Displayed|InputMethod" | tail -60`)); console.error(sh('free -m; uptime')); } catch {} process.exit(1); });
+})().catch(async e => { try { foto('fallo'); } catch {} console.error(e); try { console.error('recibido', await Promise.race([recibido(), espera(5000)])); } catch (x) { console.error('recibido: sin respuesta', x.message); } try { console.error(sh('logcat -b crash -d -t 40')); } catch {} try { console.error(fs.readFileSync(path.join(FOTOS, 'registro.txt'), 'utf8').split('\n').filter(l => /garabatos|lowmemorykiller: Kill|lmkd.*kill|ANR in|has died|Fatal signal|SIG(SEGV|ILL|ABRT|TRAP)|OutOfMemory|render.?process|Renderer|chromium|Capacitor|WebViewUpdate|Killing/i.test(l) && !/NativeTombstone/.test(l)).slice(-45).join('\n')); console.error(sh('free -m; uptime')); } catch {} process.exit(1); });
