@@ -1,7 +1,7 @@
-// node pruebas/prueba.js   (necesita Playwright). Recorre las mismas funciones en cada tema.
+// node pruebas/prueba.js [gatos|mision]   (necesita Playwright). Recorre las mismas funciones en cada tema.
 // FOTOS=carpeta guarda capturas.
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert');
-const TEMAS = require('../temas.js'), url = 'file://' + path.join(__dirname, '../index.html'), fotos = process.env.FOTOS;
+const TEMAS = require('../docs/temas.js'), url = 'file://' + path.join(__dirname, '../docs/index.html'), fotos = process.env.FOTOS;
 (async () => {
   const [a, ...resto] = Object.values(TEMAS);
   for (const b of resto) { assert.deepEqual(Object.keys(a), Object.keys(b)); for (const k of ['colores', 'stickers', 'laminas', 'ideas']) assert.equal(a[k].length, b[k].length, k); }
@@ -13,8 +13,10 @@ const TEMAS = require('../temas.js'), url = 'file://' + path.join(__dirname, '..
   const tinta = () => p.evaluate(() => { const d = document.getElementById('pintura').getContext('2d').getImageData(0, 0, 1920, 1440).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return n / 255 | 0; });
   const util = id => p.click(`#herramientas [data-id=${id}]`), acc = id => p.click(`#acciones [data-id=${id}]`), tam = v => p.$eval('#tam', (e, v) => { e.value = v; e.oninput(); }, v);
   const cerca = (x, y, m) => assert(Math.abs(x - y) <= Math.max(x, y) * .02, `${m}: ${x} / ${y}`);
+  const recargar = async () => { await p.waitForFunction(() => +document.body.dataset.guardado, null, { timeout: 20000 }); await p.waitForTimeout(2500); await p.reload(); await p.waitForFunction(() => document.body.dataset.abierta, null, { timeout: 30000 }); };
   const vistas = {};
-  for (const t of Object.keys(TEMAS)) {
+  const solo = process.argv[2], lista = Object.keys(TEMAS).filter(t => !solo || t === solo);
+  for (const t of lista) {
     await p.goto(url + '#' + t); await p.waitForTimeout(400);
     vistas[t] = await p.$$eval('#herramientas button,#acciones button,#grados button', l => l.map(b => b.textContent));
     const caja = await p.locator('#vista').boundingBox(), xy = (x, y) => [caja.x + caja.width * x / 1920, caja.y + caja.height * y / 1440];
@@ -44,17 +46,34 @@ const TEMAS = require('../temas.js'), url = 'file://' + path.join(__dirname, '..
     await p.click('text=Copiar en esta hoja'); await p.waitForSelector('#escala'); await p.$eval('#escala', e => { e.value = 50; e.oninput({ target: e }); }); await p.click('text=Listo');
     cerca(await tinta() / obra * 4, 1.0, 'copia a la mitad'); await foto(t + '-copia');
     await util('tamano'); await p.$eval('#escala', e => { e.value = 200; e.oninput({ target: e }); }); await p.click('text=Listo'); cerca(await tinta(), obra, 'ida y vuelta sin pérdida'); await foto(t + '-grande');
-    await acc('descargar'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('text=Grande, para imprimir')]); if (fotos) await d.saveAs(`${fotos}/${t}-descarga.png`);
-    await p.waitForTimeout(1500); const fin = await tinta(); await p.reload(); await p.waitForTimeout(900); cerca(await tinta(), fin, 'sigue tras recargar'); await acc('deshacer'); cerca(await tinta() / obra * 4, 1, 'deshacer tras recargar');
+    await acc('descargar'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#bajar-grande')]); if (fotos) await d.saveAs(`${fotos}/${t}-descarga.png`);
+    for (const f of ['png', 'pdf', 'sticker']) { await acc('descargar'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#bajar-' + f)]); const r = `${require('os').tmpdir()}/garabatos-${t}.${f}`; await d.saveAs(r); const b = require('fs').readFileSync(r); assert(b.length > 9000 && b.toString('latin1', 0, 4) === (f === 'pdf' ? '%PDF' : '\x89PNG'), f); }
+    const fin = await tinta(); await recargar(); cerca(await tinta(), fin, 'sigue tras recargar'); await acc('deshacer'); cerca(await tinta() / obra * 4, 1, 'deshacer tras recargar');
     // cada lámina se colorea sin que el color se salga
     for (let i = 0; i < 3; i++) { await acc('colorear'); await p.click(`#lista .carta >> nth=${i}`); await util('balde'); await p.click('#primarios button >> nth=1'); await p.mouse.click(...xy(960, 620)); const n = await tinta(); assert(n > 200 && n < 1920 * 1440 * .6, `${t} lámina ${i}: ${n}`); }
     // calcar: foto hecha aquí mismo, guía y conversión a líneas
     await acc('nueva'); const buffer = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, 900); g.addColorStop(0, '#8ec5ee'); g.addColorStop(1, '#e8f3d8'); x.fillStyle = g; x.fillRect(0, 0, 1200, 900); x.fillStyle = '#b5532f'; x.fillRect(350, 400, 500, 400); x.fillStyle = '#5a2e22'; x.beginPath(); x.moveTo(300, 400); x.lineTo(600, 160); x.lineTo(900, 400); x.fill(); x.fillStyle = '#f5e08a'; x.fillRect(430, 480, 110, 110); x.fillRect(660, 480, 110, 110); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
-    await acc('calcar'); await p.setInputFiles('#archivo', { name: 'casa.png', mimeType: 'image/png', buffer }); await p.waitForSelector('#opacidad'); assert.equal(await tinta(), 0, 'la foto no entra al dibujo'); await foto(t + '-calcar');
-    await p.click('text=Convertir en dibujo'); const lineas = await tinta(); assert(lineas > 5000 && lineas < 400000, 'líneas ' + lineas); await foto(t + '-lineas'); await p.click('#barra >> text=Cerrar');
+    await acc('foto'); await Promise.all([p.waitForEvent('filechooser'), p.click('#calcar')]); await p.setInputFiles('#archivo', { name: 'casa.png', mimeType: 'image/png', buffer }); await p.waitForSelector('#opacidad'); assert.equal(await tinta(), 0, 'la foto no entra al dibujo'); await foto(t + '-calcar');
+    await p.click('#barra >> text=Calcar automáticamente'); const lineas = await tinta(); assert(lineas > 5000 && lineas < 400000, 'líneas ' + lineas); await foto(t + '-lineas'); await p.click('#barra >> text=Cerrar');
+    // capas: cada una se dibuja, oculta, ordena y borra sin tocar las demás
+    await acc('nueva'); await util('tinta'); await tam(60); await p.click('#primarios button >> nth=0'); await arrastre(300, 700, 1600, 700); const baseRoja = await tinta();
+    await acc('capas'); await p.click('#capa-nueva'); await p.click('#cerrar'); assert.equal(await tinta(), 0, 'capa nueva vacía'); await p.click('#primarios button >> nth=2'); await arrastre(960, 300, 960, 1100);
+    const visto = async () => { const b = await p.locator('#vista').screenshot(); return p.evaluate(async u => { const i = new Image(); i.src = u; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [...x.getImageData(i.width / 2, i.height * 700 / 1440, 1, 1).data]; }, 'data:image/png;base64,' + b.toString('base64')); };
+    let v = await visto(); assert(v[2] > 180 && v[0] < 60, 'azul encima ' + v); await util('borrador'); await arrastre(960, 300, 960, 500); await acc('deshacer');
+    await acc('capas'); await foto(t + '-capas'); await p.click('.capa.activa >> text=Bajar'); await p.click('#cerrar'); v = await visto(); assert(v[0] > 180 && v[2] < 80, 'rojo encima ' + v);
+    await acc('capas'); await p.click('.capa:not(.activa) >> text=Ocultar'); await p.click('#cerrar'); v = await visto(); assert(v[2] > 180 && v[0] < 60, 'rojo oculto ' + v);
+    await recargar(); v = await visto(); assert(v[2] > 180 && v[0] < 60, 'capas tras recargar ' + v);
+    await acc('capas'); await p.click('.capa:not(.activa) >> text=Mostrar'); await p.click('.capa.activa >> text=Borrar'); await p.click('text=¿Seguro?'); await p.click('#cerrar'); cerca(await tinta(), baseRoja, 'queda la capa roja');
+    // sticker propio
+    await util('sticker'); await p.click('#hacer-sticker'); await p.click('.propio .carta'); await p.mouse.click(...xy(900, 300)); await p.waitForTimeout(100); assert(await tinta() > baseRoja, 'sticker propio'); await foto(t + '-propio');
+    // digitalizar un dibujo de papel con sombra y colores
+    const papel = Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 1600, 1200); g.addColorStop(0, '#f4efe2'); g.addColorStop(1, '#a9a294'); x.fillStyle = g; x.fillRect(0, 0, 1600, 1200); x.globalCompositeOperation = 'multiply'; x.fillStyle = '#e0403a'; x.beginPath(); x.arc(500, 600, 200, 0, 7); x.fill(); x.fillStyle = '#3f7fd0'; x.fillRect(950, 450, 350, 300); x.strokeStyle = '#333'; x.lineWidth = 10; x.beginPath(); x.arc(500, 600, 200, 0, 7); x.rect(950, 450, 350, 300); x.moveTo(300, 1000); x.lineTo(1300, 950); x.stroke(); return c.toDataURL('image/jpeg', .85).split(',')[1]; }), 'base64');
+    await acc('foto'); await Promise.all([p.waitForEvent('filechooser'), p.click('#digitalizar')]); await p.setInputFiles('#archivo', { name: 'papel.jpg', mimeType: 'image/jpeg', buffer: papel }); await p.waitForFunction(() => document.getElementById('aviso').textContent.startsWith('Listo')); await foto(t + '-digital');
+    const R = await leer(600, 720), B = await leer(1350, 720), P = await leer(1800, 1380); assert(R[0] > 150 && R[1] < 110 && R[3] > 250, 'rojo ' + R); assert(B[2] > 140 && B[0] < 120 && B[3] > 250, 'azul ' + B); assert.equal(P[3], 0, 'papel transparente ' + P);
+    await util('borrador'); await arrastre(600, 720, 700, 720); assert((await leer(650, 720))[3] < 20, 'se puede borrar lo digitalizado');
     console.log('ok', t);
   }
-  assert.deepEqual(...Object.values(vistas));
+  if (!solo) assert.deepEqual(...Object.values(vistas));
   // lápiz con presión, palma y pellizco
   const q = await p.evaluate(async () => {
     const v = document.getElementById('vista'), r = v.getBoundingClientRect(), ev = (n, id, tipo, x, y, pressure = .5) => v.dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: tipo, clientX: r.left + x, clientY: r.top + y, pressure, bubbles: true, cancelable: true }));
@@ -66,7 +85,7 @@ const TEMAS = require('../temas.js'), url = 'file://' + path.join(__dirname, '..
     ev('pointerdown', 7, 'touch', 100, 200); ev('pointerdown', 8, 'touch', 200, 200); ev('pointermove', 8, 'touch', 200, 200); ev('pointermove', 8, 'touch', 300, 200); o.zoom = v.style.transform; ev('pointerup', 7, 'touch', 0, 0); ev('pointerup', 8, 'touch', 0, 0); return o;
   });
   assert(q.fuerte > q.suave * 2, 'presión'); assert.equal(q.palma, 0); assert(q.zoom.includes('scale(2)'), 'pellizco ' + q.zoom);
-  for (const [n, width, height] of [['vertical', 820, 1180], ['samsung', 1280, 752], ['cel', 390, 844]]) for (const h of ['', ...Object.keys(TEMAS)]) {
+  for (const [n, width, height] of [['vertical', 820, 1180], ['samsung', 1280, 752], ['cel', 390, 844]]) for (const h of ['', ...lista]) {
     await p.setViewportSize({ width, height }); await p.goto('about:blank'); await p.goto(url + (h && '#' + h)); await p.waitForTimeout(400);
     await foto(`${n}-${h || 'inicio'}`);
     const m = await p.evaluate(() => ({ ancho: document.documentElement.scrollWidth, hoja: document.getElementById('papel').clientWidth }));

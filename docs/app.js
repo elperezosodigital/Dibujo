@@ -3,8 +3,8 @@
 const $ = id => document.getElementById(id);
 const { ANCHO: W, ALTO: H, GRADOS, TRAZOS, nuevo, rgb, hex } = Motor;
 const ctx = id => { const c = $(id); c.width = W; c.height = H; return c.getContext('2d'); };
-const fc = ctx('foto'), lc = ctx('lineas'), hoja = Motor.lienzo(W, H, ctx('pintura'), ctx('trazo'));
-const pc = hoja.pintura, tc = hoja.trazo;
+const fc = ctx('foto'), lc = ctx('lineas'), hoja = Motor.lienzo(W, H, nuevo(1, 1), ctx('trazo')), tc = hoja.trazo;
+let pc = hoja.pintura; // siempre la capa activa
 
 const ICO = {
   grafito: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4', color: 'M5 21V9l4-6 4 6v12zM5 9h8M9 3v3M16 21V11l3-4 3 4v10z', carbon: 'M5 19L15 5l4 3L9 21zM3 22h6', tinta: 'M12 3l5 9-3 8h-4l-3-8zM12 3v9M12 12a1 1 0 1 0 0 .1',
@@ -13,11 +13,12 @@ const ICO = {
   balde: 'M5 11l7-7 7 7-7 7zM5 11h14M20 15c2 3 2 5 0 5s-2-2 0-5', gotas: 'M4 20l1-4 8-8 3 3-8 8zM12 7l5 5M14 6l2-2a2 2 0 0 1 4 4l-2 2', linea: 'M5 19L19 5', rectangulo: 'M4 6h16v12H4z',
   circulo: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', sticker: 'M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1z', espejo: 'M12 3v18M9 7l-6 10h6zM15 7l6 10h-6z', tamano: 'M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6',
   deshacer: 'M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3', rehacer: 'M16 5l4 4-4 4M20 9H10a5 5 0 0 0 0 10h3', nueva: 'M6 3h9l4 4v14H6zM12 10v7M9 13h6', cuaderno: 'M6 3h13v18H6zM3 7h5M3 12h5M3 17h5',
-  calcar: 'M4 5h16v14H4zM8 10a1 1 0 1 0 0-.1M5 18l5-5 3 3 3-4 4 5', colorear: 'M12 3a9 9 0 1 0 0 18c2 0 1-2 1-3 0-3 8 1 8-6 0-5-4-9-9-9zM8 9h.1M12 7h.1M16 9h.1M7 13h.1', idea: 'M9 18h6M10 21h4M8 15a6 6 0 1 1 8 0v1H8z',
+  capas: 'M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5',
+  foto: 'M4 5h16v14H4zM8 10a1 1 0 1 0 0-.1M5 18l5-5 3 3 3-4 4 5', colorear: 'M12 3a9 9 0 1 0 0 18c2 0 1-2 1-3 0-3 8 1 8-6 0-5-4-9-9-9zM8 9h.1M12 7h.1M16 9h.1M7 13h.1', idea: 'M9 18h6M10 21h4M8 15a6 6 0 1 1 8 0v1H8z',
   descargar: 'M12 4v11M7 11l5 5 5-5M4 20h16', taller: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
 };
 const HERRAMIENTAS = { grafito: 'Grafito', color: 'De color', carbon: 'Carbón', tinta: 'Tinta', pincel: 'Pincel', marcador: 'Marcador', aerosol: 'Aerosol', arcoiris: 'Arcoíris', difumino: 'Difuminar', borrador: 'Borrador', balde: 'Balde', gotas: 'Gotero', linea: 'Línea', rectangulo: 'Cuadro', circulo: 'Círculo', sticker: 'Stickers', espejo: 'Espejo', tamano: 'Tamaño' };
-const ACCIONES = { deshacer: 'Deshacer', rehacer: 'Rehacer', nueva: 'Nueva', cuaderno: 'Cuaderno', calcar: 'Calcar', colorear: 'Colorear', idea: 'Idea', descargar: 'Descargar', taller: 'Talleres' };
+const ACCIONES = { deshacer: 'Deshacer', rehacer: 'Rehacer', nueva: 'Nueva', cuaderno: 'Cuaderno', foto: 'Foto', capas: 'Capas', colorear: 'Colorear', idea: 'Idea', descargar: 'Descargar', taller: 'Talleres' };
 const PRIMARIOS = { Rojo: '#e5162b', Amarillo: '#ffdc00', Azul: '#0a4fd6' };
 const COMUNES = ['#111111', '#ffffff', '#8a8a8a', '#ff8a1f', '#1f9d45', '#7a35c9', '#7a4a2b', '#f0c39c'];
 const boton = (id, txt) => `<button data-id="${id}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[id]}"/></svg>${txt}</button>`;
@@ -29,13 +30,13 @@ $('primarios').innerHTML = Object.entries(PRIMARIOS).map(([n, c]) => muestra(c, 
 const acc = id => $('acciones').querySelector(`[data-id=${id}]`);
 
 let tema = null, pagina = null, util = 'grafito', previa = 'color', color = '#111111', gradoActual = 12, espejo = false, sticker = 0;
-let claves = [], rehechos = [], activo = null, modo = null;
+let rehechos = [], activo = null, modo = null;
 
 /* ---------- memoria del aparato ---------- */
 const recordar = { leer(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, poner(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const base = new Promise((ok, mal) => {
   const r = indexedDB.open('cuadernos', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('paginas', { keyPath: 'id' }); r.result.createObjectStore('indice', { keyPath: 'id' }); };
+  r.onupgradeneeded = () => { r.result.createObjectStore('paginas', { keyPath: 'id' }); r.result.createObjectStore('indice', { keyPath: 'id' }); r.result.createObjectStore('stickers', { keyPath: 'id' }); };
   r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
 });
 base.catch(() => {});
@@ -50,12 +51,14 @@ function cambio() { pagina.cambiada = Date.now(); clearTimeout(reloj); reloj = s
 function guardar() {
   clearTimeout(reloj); reloj = null;
   const p = pagina; if (!p || !p.cambiada) return cola;
-  const copia = { id: p.id, tema: p.tema, cambiada: p.cambiada, ops: p.ops.slice(), foto: p.foto && { ...p.foto } };
-  const m = nuevo(480, 360); m.fillStyle = '#fff'; m.fillRect(0, 0, 480, 360); m.imageSmoothingQuality = 'high'; m.drawImage(pc.canvas, 0, 0, 480, 360); m.drawImage(lc.canvas, 0, 0, 480, 360);
-  const mini = m.canvas.toDataURL('image/png'), png = aBlob(pc.canvas);
+  const copia = { id: p.id, tema: p.tema, cambiada: p.cambiada, ops: p.ops.slice(), capas: p.capas.map(c => ({ ...c })), activa: p.activa, foto: p.foto && { ...p.foto } };
+  const m = nuevo(480, 360); m.imageSmoothingQuality = 'high'; const todo = componer(); m.drawImage(todo, 0, 0, 480, 360); todo.width = 0;
+  const mini = m.canvas.toDataURL('image/png'), png = [...p.sucias].filter(k => lienzos.has(k)).map(k => [k, aBlob(lienzos.get(k).canvas)]); p.sucias.clear();
   return cola = cola.then(async () => {
-    copia.cache = await png;
+    for (const [k, b] of png) p.blobs[k] = await (await b).arrayBuffer(); // bytes y no Blob: WebKit no siempre deja guardar Blob
+    copia.blobs = Object.fromEntries(p.capas.filter(c => p.blobs[c.id]).map(c => [c.id, p.blobs[c.id]]));
     await bd(['paginas', 'indice'], 'readwrite', (a, b) => { a.put(copia); b.put({ id: p.id, tema: p.tema, cambiada: p.cambiada, mini }); });
+    document.body.dataset.guardado = copia.cambiada;
   }).catch(() => { if (!falloAvisado) { falloAvisado = true; avisar('Este navegador no deja guardar las hojas. Descargue el dibujo para no perderlo.', 8000); } });
 }
 addEventListener('visibilitychange', () => { if (document.hidden && reloj) guardar(); });
@@ -82,31 +85,60 @@ const cargarArte = Promise.all(Object.keys(TEMAS).flatMap(t => [['stickers', svg
 Motor.conArte({ sticker: (c, o, x, y, d) => c.drawImage(arte[o.tema + 'stickers' + o.i], x, y, d, d), lamina: (c, o, x, y, w, h) => c.drawImage(arte[o.tema + 'laminas' + o.i], x, y, w, h) });
 
 /* ---------- la hoja como lista de operaciones ---------- */
-function verLamina() { lc.clearRect(0, 0, W, H); const m = Motor.laminaDe(pagina.ops); if (m) lc.drawImage(arte[m.tema + 'laminas' + m.i], 0, 0, W, H); }
-function clave() { // copia rápida cada 12 pasos, para que deshacer no tenga que rehacer toda la hoja
-  const n = pagina.ops.length, u = claves.at(-1); if (u && n - u.n < 12) return;
-  const c = claves.length > 2 ? claves.shift().c : nuevo(W, H); c.clearRect(0, 0, W, H); c.drawImage(pc.canvas, 0, 0); claves.push({ n, c });
-}
-function anotar(op, yaPintada) {
-  if (!yaPintada) Motor.ejecutar(hoja, op);
-  pagina.ops.push(op); rehechos = []; clave(); verLamina(); botones(); cambio();
-}
-function repintar() {
-  const n = pagina.ops.length; while (claves.length && claves.at(-1).n > n) claves.pop();
-  const k = claves.at(-1); Motor.limpiar(hoja); if (k) pc.drawImage(k.c.canvas, 0, 0);
-  for (let i = k ? k.n : 0; i < n; i++) Motor.ejecutar(hoja, pagina.ops[i]);
+const MAX_CAPAS = 6, lienzos = new Map(), claves = new Map();
+const capa = (k = pagina.activa) => pagina.capas.find(c => c.id === k);
+const opsDe = (k, p = pagina) => p.ops.filter(o => o.k === k);
+const capaNueva = n => ({ id: 'c' + Date.now() + (Math.random() * 1e4 | 0), nombre: `Capa ${n}`, n, ver: true, alfa: 1 });
+const laminaVisible = () => { for (const c of pagina.capas) if (c.ver) { const m = Motor.laminaDe(opsDe(c.id)); if (m) return m; } return null; };
+function verLamina() { lc.clearRect(0, 0, W, H); const m = laminaVisible(); if (m) lc.drawImage(arte[m.tema + 'laminas' + m.i], 0, 0, W, H); }
+function montarCapas() { // un lienzo por capa, en orden, con el trazo en vivo justo encima de la activa
+  const caja = $('pinturas');
+  for (const [k, c] of lienzos) if (!capa(k)) { c.canvas.remove(); c.canvas.width = 0; lienzos.delete(k); for (const q of claves.get(k) || []) q.c.canvas.width = 0; claves.delete(k); }
+  // El orden va por z-index: en Safari, un lienzo que se mueve dentro de la página deja de verse.
+  for (const [i, c] of pagina.capas.entries()) {
+    if (!lienzos.has(c.id)) { lienzos.set(c.id, nuevo(W, H)); claves.set(c.id, []); caja.append(lienzos.get(c.id).canvas); }
+    const q = lienzos.get(c.id).canvas; q.removeAttribute('id'); q.style.opacity = c.ver ? c.alfa : 0; q.style.zIndex = i * 2;
+    if (c.id === pagina.activa) { pc = hoja.pintura = lienzos.get(c.id); q.id = 'pintura'; tc.canvas.style.zIndex = i * 2 + 1; }
+  }
   verLamina();
 }
-function deshacer() { if (ocupado() || !pagina.ops.length) return; rehechos.push(pagina.ops.pop()); repintar(); botones(); cambio(); }
-function rehacer() { if (ocupado() || !rehechos.length) return; const op = rehechos.pop(), r = rehechos; anotar(op); rehechos = r; botones(); }
+function clave(k) { // copia rápida cada 12 pasos, para que deshacer no tenga que rehacer toda la capa
+  const n = opsDe(k).length, l = claves.get(k), u = l.at(-1); if (u && n - u.n < 12) return;
+  let c = null; if ([...claves.values()].flat().length > 5) c = (l.length ? l : [...claves.values()].find(x => x.length)).shift().c;
+  c ||= nuevo(W, H); c.clearRect(0, 0, W, H); c.drawImage(lienzos.get(k).canvas, 0, 0); l.push({ n, c });
+}
+function anotar(op, yaPintada) {
+  op.k = pagina.activa; if (!yaPintada) Motor.ejecutar(hoja, op);
+  pagina.ops.push(op); pagina.sucias.add(op.k); rehechos = []; clave(op.k); verLamina(); botones(); cambio();
+}
+function repintar(k = pagina.activa) {
+  const ops = opsDe(k), l = claves.get(k), h = { ...hoja, pintura: lienzos.get(k) }; while (l.length && l.at(-1).n > ops.length) l.pop();
+  const u = l.at(-1); Motor.limpiar(h); if (u) h.pintura.drawImage(u.c.canvas, 0, 0);
+  for (let i = u ? u.n : 0; i < ops.length; i++) Motor.ejecutar(h, ops[i]);
+  pagina.sucias.add(k); verLamina();
+}
+function deshacer() { if (ocupado() || !pagina.ops.length) return; const op = pagina.ops.pop(); rehechos.push(op); repintar(op.k); botones(); cambio(); }
+function rehacer() {
+  if (ocupado() || !rehechos.length) return; const op = rehechos.pop(); pagina.ops.push(op);
+  Motor.ejecutar({ ...hoja, pintura: lienzos.get(op.k) }, op); pagina.sucias.add(op.k); clave(op.k); verLamina(); botones(); cambio();
+}
 const ocupado = () => activo !== null || modo;
-function componer(k = 1, conFoto) {
-  const x = nuevo(W * k, H * k); x.fillStyle = '#fff'; x.fillRect(0, 0, W * k, H * k);
+function componer(k = 1, conFoto = false, fondo = true) { // todas las capas visibles en una sola imagen
+  const x = nuevo(W * k, H * k); if (fondo) { x.fillStyle = '#fff'; x.fillRect(0, 0, W * k, H * k); }
   if (conFoto && pagina.foto?.ver && !pagina.foto.lineas) x.drawImage(fc.canvas, 0, 0);
-  if (k === 1) { x.drawImage(pc.canvas, 0, 0); x.drawImage(lc.canvas, 0, 0); return x.canvas; }
-  const l = Motor.lienzo(W * k, H * k); for (const o of pagina.ops) Motor.ejecutar(l, o, { s: k, x: 0, y: 0 });
-  x.drawImage(l.pintura.canvas, 0, 0); const m = Motor.laminaDe(pagina.ops); if (m) x.drawImage(arte[m.tema + 'laminas' + m.i], 0, 0, W * k, H * k);
-  Motor.soltarLienzo(l); return x.canvas;
+  const l = k === 1 ? null : Motor.lienzo(W * k, H * k);
+  for (const c of pagina.capas) if (c.ver) {
+    if (l) { Motor.limpiar(l); for (const o of opsDe(c.id)) Motor.ejecutar(l, o, { s: k, x: 0, y: 0 }); }
+    x.globalAlpha = c.alfa; x.drawImage((l ? l.pintura : lienzos.get(c.id)).canvas, 0, 0);
+  }
+  x.globalAlpha = 1; if (l) Motor.soltarLienzo(l);
+  const m = laminaVisible(); if (m) x.drawImage(arte[m.tema + 'laminas' + m.i], 0, 0, W * k, H * k);
+  return x.canvas;
+}
+// Una hoja entera como lista de operaciones para copiarla en otra, respetando sus capas.
+function aplanar(p) {
+  const v = p.capas.filter(c => c.ver && opsDe(c.id, p).length);
+  return v.length === 1 && v[0].alfa === 1 ? opsDe(v[0].id, p) : v.map(c => ({ t: 'grupo', ops: opsDe(c.id, p), s: 1, x: 0, y: 0, alfa: c.alfa }));
 }
 function botones() {
   acc('deshacer').disabled = !pagina?.ops.length; acc('rehacer').disabled = !rehechos.length;
@@ -120,20 +152,40 @@ function botones() {
 /* ---------- hojas del cuaderno ---------- */
 let turno = 0;
 function mostrarPagina(p) {
-  cancelarModo(); pagina = p; claves = []; rehechos = []; verVista(1, 0, 0); Motor.limpiar(hoja);
+  cancelarModo(); pagina = p; p.sucias = new Set(); p.blobs ||= {}; rehechos = []; verVista(1, 0, 0); tc.clearRect(0, 0, W, H); montarCapas();
   recordar.poner('hoja-' + tema, p.id); verFoto(); botones();
 }
 function hojaNueva(ops = []) {
-  guardar(); turno++; mostrarPagina({ id: Date.now() + Math.random(), tema, ops, foto: null, cambiada: 0 }); repintar(); if (ops.length) cambio(); botones();
+  guardar(); turno++; const c = capaNueva(1); for (const o of ops) o.k = c.id;
+  mostrarPagina({ id: Date.now() + Math.random(), tema, ops, capas: [c], activa: c.id, foto: null, cambiada: 0 }); repintar(); if (ops.length) cambio(); botones();
 }
 async function abrirPagina(id) {
   await guardar(); const n = ++turno, t = tema, p = await bd(['paginas'], 'readonly', s => s.get(id));
   if (!p || n !== turno || t !== tema) return false;
-  let bm = null; try { bm = await createImageBitmap(p.cache); } catch {}
+  const bm = {}; for (const c of p.capas) try { bm[c.id] = await createImageBitmap(new Blob([p.blobs[c.id]], { type: 'image/png' })); } catch {}
   if (n !== turno || t !== tema) return false;
   mostrarPagina(p);
-  if (bm) { pc.drawImage(bm, 0, 0); clave(); verLamina(); } else repintar();
-  botones(); return true;
+  for (const c of p.capas) if (bm[c.id]) { lienzos.get(c.id).drawImage(bm[c.id], 0, 0); clave(c.id); } else if (opsDe(c.id).length) repintar(c.id);
+  verLamina(); botones(); document.body.dataset.abierta = id; return true;
+}
+
+/* ---------- capas ---------- */
+function verCapas() {
+  abrirPanel('Capas', 'lineal'); const pon = (f, guarda = true) => () => { f(); montarCapas(); botones(); if (guarda) cambio(); verCapas(); };
+  if (pagina.capas.length < MAX_CAPAS) $('lista').append(el('button', { className: 'opcion', id: 'capa-nueva', textContent: 'Agregar una capa encima', onclick: pon(() => { const c = capaNueva(Math.max(...pagina.capas.map(x => x.n)) + 1); pagina.capas.splice(pagina.capas.indexOf(capa()) + 1, 0, c); pagina.activa = c.id; }) }));
+  [...pagina.capas].reverse().forEach(c => {
+    const i = pagina.capas.indexOf(c), m = nuevo(192, 144); m.drawImage(lienzos.get(c.id).canvas, 0, 0, 192, 144); const lam = Motor.laminaDe(opsDe(c.id)); if (lam) m.drawImage(arte[lam.tema + 'laminas' + lam.i], 0, 0, 192, 144);
+    const mover = d => pon(() => { pagina.capas.splice(i, 1); pagina.capas.splice(i + d, 0, c); });
+    const borrar = el('button', { textContent: 'Borrar', disabled: pagina.capas.length < 2, onclick() {
+      if (!borrar.dataset.ok) { borrar.dataset.ok = 1; borrar.textContent = '¿Seguro? Toque otra vez'; return; }
+      pon(() => { pagina.capas.splice(i, 1); pagina.ops = pagina.ops.filter(o => o.k !== c.id); rehechos = []; if (pagina.activa === c.id) pagina.activa = pagina.capas[Math.max(0, i - 1)].id; })();
+    } });
+    $('lista').append(el('div', { className: 'capa' + (c.id === pagina.activa ? ' activa' : '') }, el('img', { src: m.canvas.toDataURL(), alt: '' }),
+      el('button', { className: 'nombre', textContent: c.nombre + (c.id === pagina.activa ? ' (dibujando aquí)' : ''), onclick: pon(() => { pagina.activa = c.id; c.ver = true; }) }),
+      deslizador('alfa-' + c.id, 'Transparencia', 0, 90, 100 - c.alfa * 100, v => { c.alfa = 1 - v / 100; lienzos.get(c.id).canvas.style.opacity = c.ver ? c.alfa : 0; cambio(); }),
+      el('button', { textContent: c.ver ? 'Ocultar' : 'Mostrar', onclick: pon(() => { c.ver = !c.ver; }) }),
+      el('button', { textContent: 'Subir', disabled: i === pagina.capas.length - 1, onclick: mover(1) }), el('button', { textContent: 'Bajar', disabled: !i, onclick: mover(-1) }), borrar));
+  });
 }
 async function verCuaderno() {
   abrirPanel('Cuaderno', 'grande'); await guardar();
@@ -145,7 +197,7 @@ async function verCuaderno() {
     carta('', actual ? 'Esta hoja' : new Date(h.cambiada).toLocaleDateString('es-CR', { day: 'numeric', month: 'long' }), async () => { cerrarPanel(); if (!actual) await abrirPagina(h.id).catch(() => avisar('No se pudo abrir la hoja.')); }, d)
       .prepend(el('img', { src: h.mini, alt: 'Hoja guardada' }));
     const copiar = el('button', { textContent: 'Copiar en esta hoja', onclick: async () => {
-      cerrarPanel(); const n = turno, p = await bd(['paginas'], 'readonly', s => s.get(h.id)).catch(() => null); if (p && n === turno) colocar(p.ops, false);
+      cerrarPanel(); const n = turno, p = await bd(['paginas'], 'readonly', s => s.get(h.id)).catch(() => null); if (p && n === turno) colocar(aplanar(p), false);
     } });
     const borrar = el('button', { textContent: 'Borrar', onclick: async () => {
       if (!borrar.dataset.ok) { borrar.dataset.ok = 1; borrar.textContent = '¿Seguro? Toque otra vez'; return; }
@@ -158,11 +210,11 @@ async function verCuaderno() {
 
 /* ---------- colocar: copiar otro dibujo o cambiar el tamaño ---------- */
 function colocar(ops, solo) {
-  if (!ops.length) return avisar('Esa hoja está en blanco.');
+  if (!ops.length) return avisar(solo ? 'Esta capa está en blanco.' : 'Esa hoja está en blanco.');
   cancelarModo();
   const l = Motor.lienzo(W, H); Motor.ejecutar(l, { t: 'grupo', ops, s: 1, x: 0, y: 0 });
   const m = modo = { tipo: 'colocar', solo, ops: ops.slice(), vista: l, s: solo ? 1 : .6, cx: W / 2, cy: H / 2 };
-  if (solo) pc.canvas.style.visibility = lc.canvas.style.visibility = 'hidden';
+  if (solo) { pc.canvas.style.visibility = 'hidden'; if (Motor.laminaDe(ops)) lc.canvas.style.visibility = 'hidden'; }
   m.pintar = () => { tc.clearRect(0, 0, W, H); const w = W * m.s, h = H * m.s; tc.drawImage(l.pintura.canvas, m.cx - w / 2, m.cy - h / 2, w, h); tc.setLineDash([18, 14]); tc.lineWidth = 4; tc.strokeStyle = '#888'; tc.strokeRect(m.cx - w / 2, m.cy - h / 2, w, h); tc.setLineDash([]); };
   m.op = () => ({ t: 'grupo', ops: m.ops, s: m.s, x: m.cx - W * m.s / 2, y: m.cy - H * m.s / 2, solo });
   m.pintar();
@@ -179,7 +231,7 @@ function cancelarModo() {
 let fotoImg = null;
 async function verFoto() {
   const p = pagina, f = p.foto; fc.clearRect(0, 0, W, H); fotoImg = null; if (!f) return;
-  let im; try { im = await createImageBitmap(f.blob); } catch { return; }
+  let im; try { im = await createImageBitmap(new Blob([f.bytes], { type: 'image/jpeg' })); } catch { return; }
   if (pagina !== p) return; fotoImg = im; pintarFoto();
 }
 function pintarFoto() {
@@ -189,22 +241,42 @@ function pintarFoto() {
   const k = Math.min(W / fotoImg.width, H / fotoImg.height), w = fotoImg.width * k, h = fotoImg.height * k; fc.drawImage(fotoImg, (W - w) / 2, (H - h) / 2, w, h);
 }
 function barraCalcar() {
-  const f = pagina.foto; if (!f) return $('archivo').click();
+  const f = pagina.foto; if (!f) return;
   const b = (t, g, c = '') => el('button', { textContent: t, className: c, onclick() { g(); } }), toca = g => () => { g(); pintarFoto(); cambio(); barraCalcar(); };
   let espera;
   barra(deslizador('opacidad', 'Claridad de la foto', 5, 100, f.opacidad * 100, v => { f.opacidad = v / 100; f.ver = true; pintarFoto(); cambio(); }),
     ...(f.lineas ? [deslizador('detalle', 'Detalle de las líneas', 0, 100, f.detalle * 100, v => { f.detalle = v / 100; clearTimeout(espera); espera = setTimeout(() => { if (pagina.foto !== f) return; f.formas = null; pintarFoto(); cambio(); }, 200); })] : []),
     b(f.lineas ? 'Ver la foto' : 'Ver solo líneas', toca(() => { f.lineas = !f.lineas; f.ver = true; })), b(f.ver ? 'Ocultar foto' : 'Mostrar foto', toca(() => { f.ver = !f.ver; })),
-    b('Convertir en dibujo', () => { const formas = Motor.lineasDeFoto(fotoImg, f.detalle); if (!formas.length) return avisar('No encontré líneas. Pruebe con más detalle.'); f.ver = false; pintarFoto(); anotar({ t: 'relleno', c: '#26262a', formas }); barraCalcar(); avisar('Listo: las líneas ya son parte del dibujo.'); }),
-    b('Otra foto', () => $('archivo').click()), b('Quitar', () => { pagina.foto = null; verFoto(); cambio(); barra(); }), b('Cerrar', () => barra(), 'fuerte'));
+    b('Calcar automáticamente', () => { const formas = Motor.lineasDeFoto(fotoImg, f.detalle); if (!formas.length) return avisar('No encontré líneas. Pruebe con más detalle.'); f.ver = false; pintarFoto(); anotar({ t: 'relleno', c: '#26262a', formas }); barraCalcar(); avisar('Listo: las líneas ya son parte del dibujo.'); }),
+    b('Otra foto', () => pedirFoto('calcar')), b('Quitar', () => { pagina.foto = null; verFoto(); cambio(); barra(); }), b('Cerrar', () => barra(), 'fuerte'));
 }
-$('archivo').onchange = async e => {
+let paraQue = 'calcar';
+const pedirFoto = (que, camara) => { paraQue = que; $(camara ? 'camara' : 'archivo').click(); };
+function verFotos() {
+  cancelarModo(); if (pagina.foto) return barraCalcar();
+  abrirPanel('Usar una foto', 'grande');
+  for (const [que, t, d] of [['calcar', 'Calcar a mano', 'La foto queda clarita debajo de la hoja para repasarla con el lápiz.'], ['auto', 'Calcar automáticamente', 'La app traza sola las líneas de la foto en una hoja nueva, lista para pintar y corregir.'], ['digitalizar', 'Digitalizar un dibujo de papel', 'Pasa un dibujo hecho en papel a una hoja nueva, para borrar, pintar y cambiarle el tamaño. Tómele la foto de frente, con buena luz y que solo se vea el papel.']])
+    $('lista').append(el('div', { className: 'pie' }, el('h4', { textContent: t }), el('p', { textContent: d, style: 'padding:0' }), ...[[false, 'Escoger foto'], [true, 'Tomar foto']].map(([c, n]) => el('button', { className: 'opcion', textContent: n, id: que + (c ? '-camara' : ''), onclick() { cerrarPanel(); pedirFoto(que, c); } }))));
+}
+$('archivo').onchange = $('camara').onchange = async e => {
   const a = e.target.files[0], p = pagina; e.target.value = ''; if (!a || !p) return;
   try {
-    const im = await createImageBitmap(a), k = Math.min(1, W / im.width, H / im.height), x = nuevo(Math.max(1, im.width * k | 0), Math.max(1, im.height * k | 0));
-    x.drawImage(im, 0, 0, x.canvas.width, x.canvas.height); const blob = await new Promise(r => x.canvas.toBlob(r, 'image/jpeg', .88));
-    if (pagina !== p) return;
-    p.foto = { blob, opacidad: .4, detalle: .5, ver: true, lineas: false }; await verFoto(); cambio(); barraCalcar(); avisar('Repase la foto con el lápiz. Al final, ocúltela.');
+    const im = await createImageBitmap(a);
+    if (paraQue === 'digitalizar') {
+      avisar('Digitalizando el dibujo…', 20000); await new Promise(r => setTimeout(r, 60)); if (pagina !== p) return;
+      const ops = Motor.digitalizar(im); if (!ops.length) return avisar('No encontré un dibujo en la foto. Pruebe con más luz.', 5000);
+      hojaNueva(); anotar({ t: 'grupo', ops, s: 1, x: 0, y: 0 }); return avisar('Listo: ya puede borrar, pintar y cambiar el tamaño.', 4000);
+    }
+    if (paraQue === 'auto') {
+      avisar('Calcando la foto…', 20000); await new Promise(r => setTimeout(r, 60)); if (pagina !== p) return;
+      const formas = Motor.lineasDeFoto(im, .5); if (!formas.length) return avisar('No encontré líneas en la foto. Pruebe con otra.', 5000);
+      hojaNueva(); anotar({ t: 'relleno', c: '#26262a', formas });
+    }
+    const auto = paraQue === 'auto', q = pagina, k = Math.min(1, W / im.width, H / im.height), x = nuevo(Math.max(1, im.width * k | 0), Math.max(1, im.height * k | 0));
+    x.drawImage(im, 0, 0, x.canvas.width, x.canvas.height); const bytes = await (await new Promise(r => x.canvas.toBlob(r, 'image/jpeg', .88))).arrayBuffer();
+    if (pagina !== q) return;
+    q.foto = { bytes, opacidad: .4, detalle: .5, ver: !auto, lineas: false }; await verFoto(); cambio(); if (auto) return avisar('Listo: ya puede pintar y corregir las líneas. En Foto puede ver la original.', 5000);
+    barraCalcar(); avisar('Repase la foto con el lápiz. Al final, ocúltela.');
   } catch { avisar('No se pudo abrir esa foto. Pruebe con otra en JPG o PNG.', 5000); }
 };
 
@@ -231,16 +303,17 @@ function punto(e) {
 }
 const FORMAS = ['linea', 'rectangulo', 'circulo'];
 function previo() { // vista previa de formas y stickers
-  tc.clearRect(0, 0, W, H); Motor.ejecutar({ ...hoja, pintura: tc }, opViva);
+  tc.clearRect(0, 0, W, H); const o = opViva;
+  if (o.propio) { const { caja: c, im } = o.propio, k = o.g / Math.max(c.w, c.h); tc.drawImage(im, o.x - c.w * k / 2, o.y - c.h * k / 2, c.w * k, c.h * k); } else Motor.ejecutar({ ...hoja, pintura: tc }, o);
 }
 function empezar(e) {
-  const p = punto(e); activo = e.pointerId;
+  const p = punto(e); if (!modo && util !== 'gotas' && !capa().ver) return avisar('Esta capa está oculta. Muéstrela en Capas para dibujar en ella.'); activo = e.pointerId;
   if (modo?.tipo === 'colocar') { modo.desde = [p[0] - modo.cx, p[1] - modo.cy]; return; }
   if (util === 'balde') { activo = null; return rellenar(p); }
   if (util === 'gotas') return gotear(p);
   const comun = { t: util, c: color, g: grosor(), esp: espejo };
   if (FORMAS.includes(util)) opViva = { ...comun, pts: [p[0], p[1], p[0], p[1]] };
-  else if (util === 'sticker') opViva = { ...comun, tema, i: sticker, g: 120 + grosor() * 7, x: p[0], y: p[1] };
+  else if (util === 'sticker') opViva = { ...comun, tema, ...(typeof sticker === 'object' ? { propio: sticker } : { i: sticker }), g: 120 + grosor() * 7, x: p[0], y: p[1] };
   else { opViva = { ...comun, pts: [...p], sem: Math.random() * 1e9 | 0, gr: gradoActual }; trazador = new Motor.Trazador(hoja, opViva, { s: 1, x: 0, y: 0 }); trazador.punto(...p); trazador.mostrar(); return; }
   previo();
 }
@@ -260,7 +333,8 @@ function terminar() {
   activo = null; if (modo) return;
   if (util === 'gotas') { usarColor(color); util = previa; botones(); return; }
   if (!opViva) return;
-  const op = opViva; opViva = null;
+  let op = opViva; opViva = null;
+  if (op.propio) { const { caja: c, ops } = op.propio, s = op.g / Math.max(c.w, c.h); op = { t: 'grupo', ops, s, x: op.x - (c.x + c.w / 2) * s, y: op.y - (c.y + c.h / 2) * s }; }
   if (trazador) { trazador.fin(); trazador = null; anotar(op, true); } else { tc.clearRect(0, 0, W, H); anotar(op); }
 }
 function descartar() { // dos dedos: lo que empezaba era un gesto, no un trazo
@@ -302,16 +376,39 @@ zonaToque.addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- herramientas y colores ---------- */
 $('herramientas').onclick = e => {
   const id = e.target.closest('button')?.dataset.id; if (!id || activo !== null) return;
-  if (id === 'tamano') return colocar(pagina.ops, true);
+  if (id === 'tamano') return colocar(opsDe(pagina.activa), true);
   cancelarModo();
   if (id === 'espejo') espejo = !espejo; else { if (id === 'gotas') { if (util !== 'gotas') previa = ['grafito', 'borrador', 'difumino', 'sticker'].includes(util) ? 'color' : util; avisar('Toque el dibujo para copiar ese color.'); } util = id; }
   botones();
-  if (id === 'sticker') { abrirPanel('Elija un sticker'); TEMAS[tema].stickers.forEach(([n], i) => carta(svgSticker(i), n, () => { sticker = i; cerrarPanel(); avisar('Toque la hoja para pegarlo. El grosor cambia el tamaño.'); })); }
+  if (id === 'sticker') verStickers();
 };
 $('tam').oninput = () => $('punto').style.setProperty('--d', 3 + grosor() / 5.5 + 'px'); $('tam').oninput();
 $('grados').onclick = e => { const g = e.target.dataset.g; if (g) { gradoActual = +g; botones(); } };
 $('grupo-color').onclick = e => { const c = e.target.dataset.c; if (c) usarColor(c); };
 function usarColor(c) { color = c; if (['borrador', 'difumino', 'sticker', 'grafito'].includes(util)) util = 'color'; if (!document.querySelector(`.muestras [data-c="${c}"]`)) { const b = $('colores').lastElementChild; b.dataset.c = c; b.style.setProperty('--c', c); } botones(); }
+
+/* stickers del tema y los que hacen ellos con sus dibujos */
+function recorte() { // la hoja sin fondo, recortada a lo dibujado
+  const c = componer(1, false, false), m = nuevo(480, 360); m.drawImage(c, 0, 0, 480, 360); const d = m.getImageData(0, 0, 480, 360).data; let x0 = 480, y0 = 360, x1 = -1, y1 = -1;
+  for (let y = 0; y < 360; y++) for (let x = 0; x < 480; x++) if (d[(y * 480 + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return x1 < 0 ? null : { c, caja: { x: Math.max(0, x0 * 4 - 6), y: Math.max(0, y0 * 4 - 6), w: (x1 - x0 + 1) * 4 + 12, h: (y1 - y0 + 1) * 4 + 12 } };
+}
+async function verStickers() {
+  const t = tema, usar = s => { sticker = s; cerrarPanel(); avisar('Toque la hoja para pegarlo. El grosor cambia el tamaño.'); };
+  abrirPanel('Stickers'); TEMAS[t].stickers.forEach(([n], i) => carta(svgSticker(i), n, () => usar(i)));
+  $('lista').append(el('h4', { textContent: 'Hechos por usted' }), el('button', { className: 'opcion', id: 'hacer-sticker', textContent: 'Hacer un sticker con esta hoja', onclick: async () => {
+    const r = recorte(); if (!r) return avisar('La hoja está en blanco. Dibuje algo primero.'); const { c, caja } = r, k = Math.min(1, 512 / Math.max(caja.w, caja.h)), m = nuevo(Math.ceil(caja.w * k), Math.ceil(caja.h * k));
+    m.imageSmoothingQuality = 'high'; m.drawImage(c, caja.x, caja.y, caja.w, caja.h, 0, 0, m.canvas.width, m.canvas.height);
+    try { await bd(['stickers'], 'readwrite', s => s.put({ id: Date.now(), tema: t, ops: aplanar(pagina), caja, mini: m.canvas.toDataURL() })); verStickers(); } catch { avisar('No se pudo guardar el sticker.'); }
+  } }));
+  let l = []; try { l = await bd(['stickers'], 'readonly', s => s.getAll()); } catch {}
+  if (tema !== t || $('titulo').textContent !== 'Stickers') return;
+  for (const s of l.filter(s => s.tema === t).reverse()) {
+    const d = el('div', { className: 'pie propio' }), im = el('img', { src: s.mini, alt: 'Sticker propio', style: 'object-fit:contain' }); s.im = im.cloneNode(); carta('', '', () => usar(s), d).prepend(im);
+    const x = el('button', { textContent: 'Borrar', async onclick() { if (!x.dataset.ok) { x.dataset.ok = 1; x.textContent = '¿Seguro?'; return; } try { await bd(['stickers'], 'readwrite', q => q.delete(s.id)); if (sticker === s) sticker = 0; d.remove(); } catch {} } });
+    d.append(x); $('lista').append(d);
+  }
+}
 
 /* círculo de color: el ángulo es el tono, la distancia al centro es la fuerza */
 const deHsv = (h, s, v) => { const f = n => { const k = (n + h / 60) % 6; return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))); }; return [f(5), f(3), f(1)]; };
@@ -338,19 +435,33 @@ let ultimaIdea = -1;
 const hacer = {
   deshacer, rehacer, cuaderno: verCuaderno,
   nueva() { if (!pagina.ops.length && !pagina.foto) return avisar('Esta hoja ya está en blanco.'); hojaNueva(); avisar('Hoja en blanco. La anterior quedó en el cuaderno.'); },
-  calcar() { cancelarModo(); barraCalcar(); },
+  foto: verFotos, capas: verCapas,
   idea() { const l = TEMAS[tema].ideas; let i; do i = Math.random() * l.length | 0; while (i === ultimaIdea); ultimaIdea = i; avisar(`${TEMAS[tema].etiquetaIdea}: ${l[i]}`, 9000); },
   colorear() { abrirPanel('Láminas para colorear', 'grande'); TEMAS[tema].laminas.forEach(([n], i) => carta(svgLamina(i), n, () => { cerrarPanel(); hojaNueva([{ t: 'lamina', tema, i }]); })); },
   descargar() {
-    abrirPanel('Descargar el dibujo', 'grande');
-    for (const [k, t] of [[1, 'Normal'], [2, 'Grande, para imprimir']]) { const b = carta('', `${t} (${W * k} × ${H * k})`, () => { cerrarPanel(); bajar(k); }); b.prepend(el('img', { src: miniatura(), alt: '' })); }
+    if (!pagina.capas.some(c => c.ver && opsDe(c.id).length)) return avisar('La hoja está en blanco.');
+    abrirPanel('Descargar el dibujo', 'grande'); const m = nuevo(480, 360); m.drawImage(componer(), 0, 0, 480, 360); const src = m.canvas.toDataURL();
+    for (const [f, t] of [['png', `PNG (${W} × ${H})`], ['grande', `PNG grande (${W * 2} × ${H * 2})`], ['pdf', 'PDF tamaño carta, para imprimir'], ['sticker', 'Sticker PNG, sin fondo']]) { const b = carta('', t, () => { cerrarPanel(); bajar(f); }); b.id = 'bajar-' + f; b.prepend(el('img', { src, alt: '' })); }
   },
   async taller() { cancelarModo(); await guardar(); history.replaceState(null, '', '#inicio'); ruta(); },
 };
-const miniatura = () => { const m = nuevo(480, 360); m.drawImage(componer(), 0, 0, 480, 360); return m.canvas.toDataURL(); };
-async function bajar(k) {
-  const filename = `dibujo-${k > 1 ? 'grande-' : ''}${Date.now()}.png`; let data;
-  try { const c = componer(k); data = await aBlob(c); c.width = 0; } catch { return avisar('No hubo memoria para ese tamaño. Pruebe el normal.', 5000); }
+// PDF de una página carta horizontal con el dibujo en alta resolución
+async function enPdf(c) {
+  const jpg = new Uint8Array(await (await new Promise((ok, mal) => c.toBlob(b => b ? ok(b) : mal(new Error('sin imagen')), 'image/jpeg', .95))).arrayBuffer()), w = 744, h = w * c.height / c.width, dib = `q ${w} 0 0 ${h} 24 ${(612 - h) / 2} cm /D Do Q`;
+  const partes = [], pos = []; let n = 0; const t = new TextEncoder(), pon = x => { const b = typeof x === 'string' ? t.encode(x) : x; partes.push(b); n += b.length; };
+  pon('%PDF-1.4\n');
+  [['<< /Type /Catalog /Pages 2 0 R >>'], ['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'], ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /XObject << /D 4 0 R >> >> /Contents 5 0 R >>'],
+    [`<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`, jpg, '\nendstream'], [`<< /Length ${dib.length} >>\nstream\n${dib}\nendstream`]]
+    .forEach((o, i) => { pos.push(n); pon(`${i + 1} 0 obj\n`); o.forEach(pon); pon('\nendobj\n'); });
+  const x = n; pon(`xref\n0 6\n0000000000 65535 f \n${pos.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`);
+  return new Blob(partes, { type: 'application/pdf' });
+}
+async function bajar(f) {
+  const filename = `garabato-${Date.now()}.${f === 'pdf' ? 'pdf' : 'png'}`; let data;
+  try {
+    let c; if (f === 'sticker') { const r = recorte(), x = nuevo(r.caja.w, r.caja.h); x.drawImage(r.c, -r.caja.x, -r.caja.y); c = x.canvas; } else { if (f !== 'png') { avisar('Preparando el dibujo…', 20000); await new Promise(r => setTimeout(r, 60)); } c = componer(f === 'png' ? 1 : 2); }
+    data = f === 'pdf' ? await enPdf(c) : await aBlob(c); c.width = 0; avisar('');
+  } catch { return avisar('No hubo memoria para ese tamaño. Pruebe el PNG normal.', 5000); }
   if (nativa) { // en la app instalada: hoja de compartir, desde donde se guarda en Fotos
     try {
       const base64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = mal; r.readAsDataURL(data); });

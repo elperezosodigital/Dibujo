@@ -153,7 +153,7 @@ const Motor = (() => {
       for (const o of op.ops) ejecutar(g, o, U);
       const m = laminaDe(op.ops); if (m) arte.lamina(g.pintura, m, U.x, U.y, ANCHO * U.s, ALTO * U.s);
       if (op.solo) c.clearRect(0, 0, l.w, l.h);
-      c.drawImage(g.pintura.canvas, 0, 0); soltarLienzo(g); return;
+      c.globalAlpha = op.alfa ?? 1; c.drawImage(g.pintura.canvas, 0, 0); c.globalAlpha = 1; soltarLienzo(g); return;
     }
     const espejo = f => { c.save(); f(); c.restore(); if (op.esp) { c.save(); c.translate(2 * T.x + ANCHO * T.s, 0); c.scale(-1, 1); f(); c.restore(); } };
     if (op.t === 'sticker') espejo(() => arte.sticker(c, op, X(op.x - op.g / 2), Y(op.y - op.g / 2), op.g * T.s));
@@ -239,11 +239,47 @@ const Motor = (() => {
       const pasa = (e, horizontal) => { const o = new Float32Array(w * h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let j = -R; j <= R; j++) v += ker[j + R] * (horizontal ? e[y * w + Math.max(0, Math.min(w - 1, x + j))] : e[Math.max(0, Math.min(h - 1, y + j)) * w + x]); o[y * w + x] = v / sum; } return o; };
       return pasa(pasa(a, true), false);
     };
-    const a = borroso(g, 1.3), b = borroso(g, 3.2), umbral = 9 - 7.5 * detalle, m = new Uint8Array(w * h);
+    const a = borroso(g, 2.2 - detalle), b = borroso(g, 5.5 - 2 * detalle), umbral = 9 - 7.5 * detalle, m = new Uint8Array(w * h);
     for (let i = 0; i < m.length; i++) m[i] = b[i] - a[i] > umbral ? 1 : 0;
     const ox = (ANCHO - w * 2) / 2, oy = (ALTO - h * 2) / 2;
-    return contornos(m, w, h, 2, 1, 24 - 14 * detalle).map(f => f.map((n, i) => n + (i % 2 ? oy : ox)));
+    return contornos(m, w, h, 2, .9, 90 - 76 * detalle).map(f => f.map((n, i) => n + (i % 2 ? oy : ox)));
   }
 
-  return { ANCHO, ALTO, GRADOS, TRAZOS, grafito, Trazador, ejecutar, lienzo, soltarLienzo, limpiar, laminaDe, zona, lineasDeFoto, nuevo, rgb, hex, conArte(a) { arte = a; } };
+  /* Dibujo de papel a operaciones editables: quita la sombra del papel, agrupa los colores y traza
+     el contorno de cada uno. Devuelve un relleno vectorial por color, del más claro al más oscuro. */
+  function digitalizar(img) {
+    const k = Math.min(1440 / img.width, 1080 / img.height), w = Math.round(img.width * k), h = Math.round(img.height * k), c = nuevo(w, h);
+    c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, w, h); const d = c.getImageData(0, 0, w, h).data;
+    // papel: en cada cuadro, el color de los píxeles más claros, suavizado entre cuadros vecinos
+    const B = 48, bw = Math.ceil(w / B), bh = Math.ceil(h / B), papel = new Float32Array(bw * bh * 3);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const v = []; for (let j = Math.max(0, (y - 1) * B); j < Math.min(h, (y + 2) * B); j += 4) for (let i = Math.max(0, (x - 1) * B); i < Math.min(w, (x + 2) * B); i += 4) { const o = (j * w + i) * 4; v.push([d[o] + d[o + 1] + d[o + 2], o]); }
+      v.sort((p, q) => q[0] - p[0]); const t = v.slice(0, Math.max(1, v.length * .25 | 0)); for (const [, o] of t) for (let n = 0; n < 3; n++) papel[(y * bw + x) * 3 + n] += d[o + n] / t.length;
+    }
+    const claro = [...Array(bw * bh).keys()].map(i => papel[i * 3] + papel[i * 3 + 1] + papel[i * 3 + 2]).sort((a, b) => a - b), medio = claro[claro.length * .7 | 0];
+    for (let i = 0; i < bw * bh; i++) { const s = papel[i * 3] + papel[i * 3 + 1] + papel[i * 3 + 2]; if (s < medio * .55) for (let n = 0; n < 3; n++) papel[i * 3 + n] = medio / 3; } // un cuadro muy oscuro es tinta, no papel
+    const n = w * h, col = new Uint8ClampedArray(n * 3), tinta = new Uint8Array(n), muestras = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const fx = Math.max(0, Math.min(bw - 1.001, x / B - .5)), fy = Math.max(0, Math.min(bh - 1.001, y / B - .5)), a = fx | 0, b = fy | 0, u = fx - a, v = fy - b, i = y * w + x, A = Math.min(bw - 1, a + 1), C = Math.min(bh - 1, b + 1); let menor = 255;
+      for (let m = 0; m < 3; m++) {
+        const p = (papel[(b * bw + a) * 3 + m] * (1 - u) + papel[(b * bw + A) * 3 + m] * u) * (1 - v) + (papel[(C * bw + a) * 3 + m] * (1 - u) + papel[(C * bw + A) * 3 + m] * u) * v, q = Math.min(255, d[i * 4 + m] / Math.max(40, p) * 250);
+        col[i * 3 + m] = q; menor = Math.min(menor, col[i * 3 + m]);
+      }
+      if (menor < 205) { tinta[i] = 1; if (menor < 190 && i % 7 === 0) muestras.push([col[i * 3], col[i * 3 + 1], col[i * 3 + 2]]); }
+    }
+    if (!muestras.length) return [];
+    // colores principales: centros lejanos entre sí, y luego k-medias
+    const dist = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2, r = azar(3), m = muestras.length > 6000 ? Array.from({ length: 6000 }, () => muestras[r() * muestras.length | 0]) : muestras;
+    let cen = [m.reduce((a, b) => a[0] + a[1] + a[2] < b[0] + b[1] + b[2] ? a : b)];
+    while (cen.length < 10) { const ds = m.map(p => Math.min(...cen.map(q => dist(p, q)))), tot = ds.reduce((a, b) => a + b); let t = r() * tot, i = 0; while (i < ds.length - 1 && (t -= ds[i]) > 0) i++; if (ds[i] < 500) break; cen.push(m[i]); }
+    for (let v = 0; v < 8; v++) { const s = cen.map(() => [0, 0, 0, 0]); for (const p of m) { let b = 0; for (let i = 1; i < cen.length; i++) if (dist(p, cen[i]) < dist(p, cen[b])) b = i; s[b][0] += p[0]; s[b][1] += p[1]; s[b][2] += p[2]; s[b][3]++; } cen = s.map((q, i) => q[3] ? q.slice(0, 3).map(z => z / q[3]) : cen[i]); }
+    const final = []; for (const q of cen) if (!final.some(f => dist(f, q) < 900)) final.push(q);
+    final.sort((a, b) => (b[0] + b[1] + b[2]) - (a[0] + a[1] + a[2]));
+    const cual = new Int8Array(n).fill(-1);
+    for (let i = 0; i < n; i++) if (tinta[i]) { const p = [col[i * 3], col[i * 3 + 1], col[i * 3 + 2]]; let b = 0; for (let j = 1; j < final.length; j++) if (dist(p, final[j]) < dist(p, final[b])) b = j; cual[i] = b; }
+    const f = ANCHO / 1440, ox = (ANCHO - w * f) / 2, oy = (ALTO - h * f) / 2;
+    return final.map((q, j) => ({ t: 'relleno', c: hex(...q), borde: 1.6, formas: contornos(cual.map(v => v === j), w, h, f, .9, 10).map(g => g.map((z, i) => Math.round((z + (i % 2 ? oy : ox)) * 10) / 10)) })).filter(o => o.formas.length);
+  }
+
+  return { digitalizar, ANCHO, ALTO, GRADOS, TRAZOS, grafito, Trazador, ejecutar, lienzo, soltarLienzo, limpiar, laminaDe, zona, lineasDeFoto, nuevo, rgb, hex, conArte(a) { arte = a; } };
 })();
