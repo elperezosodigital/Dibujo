@@ -35,8 +35,9 @@ let rehechos = [], activo = null, modo = null;
 /* ---------- memoria del aparato ---------- */
 const recordar = { leer(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, poner(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 const base = new Promise((ok, mal) => {
-  const r = indexedDB.open('cuadernos', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('paginas', { keyPath: 'id' }); r.result.createObjectStore('indice', { keyPath: 'id' }); r.result.createObjectStore('stickers', { keyPath: 'id' }); };
+  // Si cambia la forma de guardar: subir la versión, crear aquí lo que falte y convertir las hojas viejas en alDia().
+  const r = indexedDB.open('cuadernos', 2);
+  r.onupgradeneeded = () => { for (const n of ['paginas', 'indice', 'stickers']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); };
   r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
 });
 base.catch(() => {});
@@ -159,9 +160,15 @@ function hojaNueva(ops = []) {
   guardar(); turno++; const c = capaNueva(1); for (const o of ops) o.k = c.id;
   mostrarPagina({ id: Date.now() + Math.random(), tema, ops, capas: [c], activa: c.id, foto: null, cambiada: 0 }); repintar(); if (ops.length) cambio(); botones();
 }
+async function alDia(p) { // hojas guardadas por versiones anteriores, sin capas y con la foto como Blob
+  if (!p.capas) { const c = capaNueva(1); p.capas = [c]; p.activa = c.id; p.blobs = {}; for (const o of p.ops) o.k = c.id; }
+  if (p.foto?.blob) { p.foto.bytes = await p.foto.blob.arrayBuffer(); delete p.foto.blob; }
+  return p;
+}
 async function abrirPagina(id) {
   await guardar(); const n = ++turno, t = tema, p = await bd(['paginas'], 'readonly', s => s.get(id));
   if (!p || n !== turno || t !== tema) return false;
+  await alDia(p);
   const bm = {}; for (const c of p.capas) try { bm[c.id] = await createImageBitmap(new Blob([p.blobs[c.id]], { type: 'image/png' })); } catch {}
   if (n !== turno || t !== tema) return false;
   mostrarPagina(p);
@@ -247,8 +254,23 @@ function barraCalcar() {
   barra(deslizador('opacidad', 'Claridad de la foto', 5, 100, f.opacidad * 100, v => { f.opacidad = v / 100; f.ver = true; pintarFoto(); cambio(); }),
     ...(f.lineas ? [deslizador('detalle', 'Detalle de las líneas', 0, 100, f.detalle * 100, v => { f.detalle = v / 100; clearTimeout(espera); espera = setTimeout(() => { if (pagina.foto !== f) return; f.formas = null; pintarFoto(); cambio(); }, 200); })] : []),
     b(f.lineas ? 'Ver la foto' : 'Ver solo líneas', toca(() => { f.lineas = !f.lineas; f.ver = true; })), b(f.ver ? 'Ocultar foto' : 'Mostrar foto', toca(() => { f.ver = !f.ver; })),
-    b('Calcar automáticamente', () => { const formas = Motor.lineasDeFoto(fotoImg, f.detalle); if (!formas.length) return avisar('No encontré líneas. Pruebe con más detalle.'); f.ver = false; pintarFoto(); anotar({ t: 'relleno', c: '#26262a', formas }); barraCalcar(); avisar('Listo: las líneas ya son parte del dibujo.'); }),
+    b('Calcar automáticamente', () => { const r = trazarSola(fotoImg); if (!r) return avisar('No encontré líneas en la foto.'); f.detalle = r.detalle; f.ver = false; pintarFoto(); anotar(r.op); barraLineas(r.op); avisar('Listo: las líneas ya son parte del dibujo.'); }),
     b('Otra foto', () => pedirFoto('calcar')), b('Quitar', () => { pagina.foto = null; verFoto(); cambio(); barra(); }), b('Cerrar', () => barra(), 'fuerte'));
+}
+// Calcado automático: empieza con detalle medio y lo baja si la foto trae demasiadas líneas sueltas (hojas, pasto).
+function trazarSola(im) {
+  let detalle = .5, formas = Motor.lineasDeFoto(im, detalle);
+  while (formas.length > 350 && detalle > .05) { detalle = Math.max(0, detalle - .15); const f = Motor.lineasDeFoto(im, detalle); if (!f.length) break; formas = f; }
+  return formas.length ? { detalle, op: { t: 'relleno', c: '#26262a', formas } } : null;
+}
+function barraLineas(op) { // después de calcar: más o menos líneas, sin perder lo que ya se dibujó encima
+  const f = pagina.foto, p = pagina; let espera;
+  barra(deslizador('cuantas', 'Menos o más líneas', 0, 100, f.detalle * 100, v => { clearTimeout(espera); espera = setTimeout(() => {
+    if (pagina !== p || ocupado() || !fotoImg) return; const n = p.ops.indexOf(op); if (n < 0) return barra();
+    const formas = Motor.lineasDeFoto(fotoImg, v / 100); if (!formas.length) return avisar('Así no queda ninguna línea.');
+    f.detalle = v / 100; const k = op.k, i = opsDe(k).indexOf(op), l = claves.get(k); while (l.length && l.at(-1).n > i) l.pop();
+    op = p.ops[n] = { ...op, formas }; repintar(k); cambio();
+  }, 200); }), el('button', { textContent: 'Listo', className: 'fuerte', onclick: () => barra() }));
 }
 let paraQue = 'calcar';
 const pedirFoto = (que, camara) => { paraQue = que; $(camara ? 'camara' : 'archivo').click(); };
@@ -267,15 +289,16 @@ $('archivo').onchange = $('camara').onchange = async e => {
       const ops = Motor.digitalizar(im); if (!ops.length) return avisar('No encontré un dibujo en la foto. Pruebe con más luz.', 5000);
       hojaNueva(); anotar({ t: 'grupo', ops, s: 1, x: 0, y: 0 }); return avisar('Listo: ya puede borrar, pintar y cambiar el tamaño.', 4000);
     }
+    let sola = null;
     if (paraQue === 'auto') {
       avisar('Calcando la foto…', 20000); await new Promise(r => setTimeout(r, 60)); if (pagina !== p) return;
-      const formas = Motor.lineasDeFoto(im, .5); if (!formas.length) return avisar('No encontré líneas en la foto. Pruebe con otra.', 5000);
-      hojaNueva(); anotar({ t: 'relleno', c: '#26262a', formas });
+      sola = trazarSola(im); if (!sola) return avisar('No encontré líneas en la foto. Pruebe con otra.', 5000);
+      hojaNueva(); anotar(sola.op);
     }
-    const auto = paraQue === 'auto', q = pagina, k = Math.min(1, W / im.width, H / im.height), x = nuevo(Math.max(1, im.width * k | 0), Math.max(1, im.height * k | 0));
+    const auto = !!sola, q = pagina, k = Math.min(1, W / im.width, H / im.height), x = nuevo(Math.max(1, im.width * k | 0), Math.max(1, im.height * k | 0));
     x.drawImage(im, 0, 0, x.canvas.width, x.canvas.height); const bytes = await (await new Promise(r => x.canvas.toBlob(r, 'image/jpeg', .88))).arrayBuffer();
     if (pagina !== q) return;
-    q.foto = { bytes, opacidad: .4, detalle: .5, ver: !auto, lineas: false }; await verFoto(); cambio(); if (auto) return avisar('Listo: ya puede pintar y corregir las líneas. En Foto puede ver la original.', 5000);
+    q.foto = { bytes, opacidad: .4, detalle: auto ? sola.detalle : .5, ver: !auto, lineas: false }; await verFoto(); cambio(); if (auto) { barraLineas(sola.op); return avisar('Listo: ya puede pintar y corregir las líneas. En Foto puede ver la original.', 5000); }
     barraCalcar(); avisar('Repase la foto con el lápiz. Al final, ocúltela.');
   } catch { avisar('No se pudo abrir esa foto. Pruebe con otra en JPG o PNG.', 5000); }
 };

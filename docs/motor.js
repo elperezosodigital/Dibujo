@@ -242,7 +242,7 @@ const Motor = (() => {
     const a = borroso(g, 2.2 - detalle), b = borroso(g, 5.5 - 2 * detalle), umbral = 9 - 7.5 * detalle, m = new Uint8Array(w * h);
     for (let i = 0; i < m.length; i++) m[i] = b[i] - a[i] > umbral ? 1 : 0;
     const ox = (ANCHO - w * 2) / 2, oy = (ALTO - h * 2) / 2;
-    return contornos(m, w, h, 2, .9, 90 - 76 * detalle).map(f => f.map((n, i) => n + (i % 2 ? oy : ox)));
+    return contornos(m, w, h, 2, .9, 14 + 400 * (1 - detalle) ** 3).map(f => f.map((n, i) => n + (i % 2 ? oy : ox)));
   }
 
   /* Dibujo de papel a operaciones editables: quita la sombra del papel, agrupa los colores y traza
