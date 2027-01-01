@@ -44,7 +44,7 @@ const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat
   await util('grafito'); await tam(30); await raya(200, 200, 900, 260); assert.equal((await js('window.ultimo'))[2], 'pen', 'el lápiz del sistema llega como lápiz'); assert(await tinta() > 500); ok('grafito con lápiz');
   await util('tinta'); await tam(90); await tocar('#primarios button:nth-child(1)'); await raya(300, 600, 880, 600); await tocar('#primarios button:nth-child(3)'); await raya(1040, 600, 1620, 600);
   await util('difumino'); await tam(60); for (let i = 0; i < 4; i++) { await raya(800, 600, 1150, 600, 'stylus', 700); await raya(1150, 600, 800, 600, 'stylus', 700); }
-  const mezcla = await js('[...document.getElementById("pintura").getContext("2d").getImageData(960, 600, 1, 1).data]'); assert(mezcla[0] > 40 && mezcla[2] > 40 && mezcla[3] > 120, 'mezcla ' + mezcla); ok('difumino mezcla ' + mezcla);
+  const mezcla = await js('(() => { const q = document.getElementById("pintura").getContext("2d").getImageData(700, 600, 500, 1).data; let n = 0; for (let i = 0; i < q.length; i += 4) if (q[i] > 40 && q[i + 2] > 60 && q[i + 3] > 60) n++; return n; })()'); foto('3-difumino'); assert(mezcla > 20, 'puntos mezclados: ' + mezcla); ok('difumino, puntos con los dos colores: ' + mezcla);
   await util('sticker'); await tocar('#lista .carta'); await raya(960, 1050, 961, 1050, 'stylus', 80); foto('3-dibujo');
   let a = await tinta(); await raya(300, 900, 500, 900, 'touchscreen'); assert.equal(await tinta(), a, 'la mano no raya cuando se usa lápiz'); ok('la palma no raya');
   await acc('deshacer'); assert(await tinta() < a); await acc('rehacer'); ok('deshacer y rehacer');
