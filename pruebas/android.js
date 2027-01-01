@@ -43,7 +43,7 @@ const tinta = () => js('(() => { const q = document.getElementById("pintura").ge
 const util = i => tocar(`#herramientas [data-id=${i}]`), acc = i => tocar(`#acciones [data-id=${i}]`), tam = v => js(`(() => { const e = document.getElementById('tam'); e.value = ${v}; e.oninput(); })()`);
 const ok = t => console.log('ok', t);
 const recibido = () => js('eventos.slice(-30).join("\\n")'); // lo que la app recibió, para explicar un fallo
-const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat /sdcard/v.xml').matchAll(/<node [^>]*>/g)].map(x => x[0]).find(x => re.test(x)); if (!m) return null; const b = m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return [(b[0] + b[2]) / 2 | 0, (b[1] + b[3]) / 2 | 0]; };
+const nodo = re => { sh('rm -f /sdcard/v.xml; uiautomator dump /sdcard/v.xml || true'); /* a veces se cae después de escribir el archivo */ const m = [...sh('cat /sdcard/v.xml').matchAll(/<node [^>]*>/g)].map(x => x[0]).find(x => re.test(x)); if (!m) return null; const b = m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return [(b[0] + b[2]) / 2 | 0, (b[1] + b[3]) / 2 | 0]; };
 
 (async () => {
   const registro = spawn('adb', ['logcat', '-v', 'time', '-T', '1']); registro.stdout.pipe(fs.createWriteStream(path.join(FOTOS, 'registro.txt'))); process.on('exit', () => registro.kill());
