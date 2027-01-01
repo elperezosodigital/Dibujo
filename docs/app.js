@@ -378,13 +378,13 @@ function empezar(e) {
   else { opViva = { ...comun, pts: [...p], sem: Math.random() * 1e9 | 0, gr: gradoActual }; trazador = new Motor.Trazador(hoja, opViva, { s: 1, x: 0, y: 0 }); trazador.punto(...p); trazador.mostrar(); return; }
   previo();
 }
-function seguir(e) {
+function seguir(e, ultimo) {
   const evs = e.getCoalescedEvents?.() || [], ult = punto(e);
   if (modo?.tipo === 'colocar') { modo.cx = ult[0] - modo.desde[0]; modo.cy = ult[1] - modo.desde[1]; pide ||= requestAnimationFrame(() => { pide = 0; modo?.pintar?.(); }); return; }
   if (util === 'gotas') return gotear(ult);
   if (!opViva) return;
   if (trazador) {
-    for (const ev of evs.length ? evs : [e]) { const p = punto(ev), q = opViva.pts; if (Math.hypot(p[0] - q.at(-4), p[1] - q.at(-3)) < 1) continue; q.push(...p); trazador.punto(...p); }
+    for (const ev of evs.length ? evs : [e]) { const p = punto(ev), q = opViva.pts; if (ultimo) { p[2] = q.at(-2); p[3] = q.at(-1); } if (Math.hypot(p[0] - q.at(-4), p[1] - q.at(-3)) < 1) continue; q.push(...p); trazador.punto(...p); }
     pide ||= requestAnimationFrame(() => { pide = 0; trazador?.mostrar(); }); return;
   }
   if (opViva.t === 'sticker') { opViva.x = ult[0]; opViva.y = ult[1]; } else { opViva.pts[2] = ult[0]; opViva.pts[3] = ult[1]; }
@@ -431,7 +431,7 @@ zonaToque.addEventListener('pointermove', e => {
   if (!gesto || gesto.n !== q.length) { gesto = { n: q.length, x, y, d, z: V.z, vx: V.x, vy: V.y }; return; }
   const z = Math.max(1, Math.min(8, d && gesto.d ? gesto.z * d / gesto.d : V.z)); verVista(z, x - (gesto.x - gesto.vx) * z / gesto.z, y - (gesto.y - gesto.vy) * z / gesto.z);
 });
-for (const n of ['pointerup', 'pointercancel']) zonaToque.addEventListener(n, e => { dedos.delete(e.pointerId); gesto = null; if (e.pointerId === activo) terminar(); });
+for (const n of ['pointerup', 'pointercancel']) zonaToque.addEventListener(n, e => { dedos.delete(e.pointerId); gesto = null; if (e.pointerId !== activo) return; if (n === 'pointerup') seguir(e, true); terminar(); }); // al levantar, el lápiz puede estar más adelante que el último movimiento avisado
 zonaToque.addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- herramientas y colores ---------- */

@@ -82,10 +82,11 @@ const TEMAS = require('../docs/temas.js'), url = 'file://' + path.join(__dirname
     document.querySelector('[data-id=nueva]').click(); document.querySelector('[data-id=grafito]').click(); const o = {};
     const raya = (y, p) => { ev('pointerdown', 50, 'pen', 50, y, p); for (let x = 60; x < 300; x += 10) ev('pointermove', 50, 'pen', x, y, p); ev('pointerup', 50, 'pen', 300, y, 0); };
     raya(50, .15); o.suave = suma(); raya(100, .9); o.fuerte = suma() - o.suave; const s = suma();
+    { const k = 1920 / r.width, antes = suma(); ev('pointerdown', 50, 'pen', 50, 150, .9); ev('pointerup', 50, 'pen', 300, 150, 0); o.fin = suma() > antes && document.getElementById('pintura').getContext('2d').getImageData(200 * k, 150 * k - 20, 90 * k, 40).data.some((x, i) => i % 4 === 3 && x > 60); document.querySelector('[data-id=deshacer]').click(); }
     ev('pointerdown', 7, 'touch', 100, 200); ev('pointermove', 7, 'touch', 200, 220); ev('pointerup', 7, 'touch', 200, 220); o.palma = suma() - s;
     ev('pointerdown', 7, 'touch', 100, 200); ev('pointerdown', 8, 'touch', 200, 200); ev('pointermove', 8, 'touch', 200, 200); ev('pointermove', 8, 'touch', 300, 200); o.zoom = v.style.transform; ev('pointerup', 7, 'touch', 0, 0); ev('pointerup', 8, 'touch', 0, 0); return o;
   });
-  assert(q.fuerte > q.suave * 2, 'presión'); assert.equal(q.palma, 0); assert(q.zoom.includes('scale(2)'), 'pellizco ' + q.zoom);
+  assert(q.fuerte > q.suave * 2, 'presión'); assert.equal(q.palma, 0); assert(q.fin, 'un trazo rápido llega hasta donde se levantó el lápiz'); assert(q.zoom.includes('scale(2)'), 'pellizco ' + q.zoom);
   for (const [n, width, height] of [['vertical', 820, 1180], ['samsung', 1280, 752], ['cel', 390, 844]]) for (const h of ['', ...lista]) {
     await p.setViewportSize({ width, height }); await p.goto('about:blank'); await p.goto(url + (h && '#' + h)); await p.waitForTimeout(400);
     await foto(`${n}-${h || 'inicio'}`);
