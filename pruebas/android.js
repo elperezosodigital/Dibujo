@@ -41,6 +41,7 @@ async function raya(x1, y1, x2, y2, con = 'stylus', ms = 350) {
 const tinta = () => js('(() => { const q = document.getElementById("pintura").getContext("2d").getImageData(0, 0, 1920, 1440).data; let n = 0; for (let i = 3; i < q.length; i += 4) n += q[i]; return n / 255 | 0; })()');
 const util = i => tocar(`#herramientas [data-id=${i}]`), acc = i => tocar(`#acciones [data-id=${i}]`), tam = v => js(`(() => { const e = document.getElementById('tam'); e.value = ${v}; e.oninput(); })()`);
 const ok = t => console.log('ok', t);
+const recibido = () => js('JSON.stringify({ util, color, ops: pagina.ops.map(o => [o.t, o.c, Math.round(o.g), o.pts?.length / 4, ...(o.pts ? [o.pts[0], o.pts[1], o.pts.at(-4), o.pts.at(-3)].map(Math.round) : [])].join(" ")) }, null, 1)'); // lo que la app entendió, para explicar un fallo
 const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat /sdcard/v.xml').matchAll(/<node [^>]*>/g)].map(x => x[0]).find(x => re.test(x)); if (!m) return null; const b = m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return [(b[0] + b[2]) / 2 | 0, (b[1] + b[3]) / 2 | 0]; };
 
 (async () => {
@@ -65,4 +66,4 @@ const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat
   const mas = nodo(/text="(Add|Done|Agregar|Select|Open)[^"]*"/i); if (mas && !await js('!!document.getElementById("cuantas")')) sh(`input tap ${mas.join(' ')}`);
   await hasta('calcado', () => js('!!document.getElementById("cuantas")'), 30); assert(await tinta() > 1000); await espera(800); foto('8-calcado'); ok('calcado automático desde la galería');
   const todos = [...fallos, ...await js('fallos')]; assert.deepEqual(todos, [], 'errores de la página'); assert.deepEqual(caidas(), [], 'la app se cerró sola'); terminada = true; console.log('todo bien'); process.exit(0);
-})().catch(e => { try { foto('fallo'); } catch {} console.error(e); try { console.error(sh('logcat -b crash -d -t 40')); } catch {} process.exit(1); });
+})().catch(async e => { try { foto('fallo'); } catch {} console.error(e); try { console.error('recibido', await Promise.race([recibido(), espera(5000)])); } catch {} try { console.error(sh('logcat -b crash -d -t 40')); } catch {} process.exit(1); });
