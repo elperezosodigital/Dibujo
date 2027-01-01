@@ -6,15 +6,21 @@ const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 27, timeout: 1200
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const hasta = async (que, f, s = 40) => { for (const t = Date.now(); Date.now() - t < s * 1000; await espera(500)) { try { const v = await f(); if (v) return v; } catch {} } throw new Error('no llegó: ' + que); };
 const foto = n => fs.writeFileSync(path.join(FOTOS, n + '.png'), adb('exec-out', 'screencap', '-p'));
-let js, desp, dpr;
-async function abrir() {
+let js, desp, dpr, terminada = false;
+process.on('exit', c => { if (!terminada && !c) { console.error('la prueba se cortó sin terminar'); process.exitCode = 1; } });
+const caidas = () => sh('logcat -b crash -d').split('\n').filter(l => l.includes(APP)); // la app se cerró sola
+async function abrir() { // si la página se reinicia mientras se conecta el depurador, se conecta de nuevo
+  for (let i = 0; ; i++) try { return await conectar(); } catch (e) { console.log('conexión', i + 1, e.message); assert.deepEqual(caidas(), []); if (i === 2) throw e; await espera(2000); }
+}
+async function conectar() {
   sh(`am start -W -n ${APP}/.MainActivity`);
   const pid = await hasta('proceso', () => sh(`pidof ${APP}`)); await hasta('página', () => sh('cat /proc/net/unix').includes('webview_devtools_remote_' + pid));
   adb('forward', 'tcp:9333', 'localabstract:webview_devtools_remote_' + pid);
   const url = await hasta('depurador', async () => (await (await fetch('http://127.0.0.1:9333/json')).json()).find(x => x.type === 'page')?.webSocketDebuggerUrl);
   const ws = new WebSocket(url), esperas = new Map(); let n = 0; await new Promise((ok, mal) => { ws.onopen = ok; ws.onerror = mal; });
+  ws.onclose = () => { for (const f of esperas.values()) f({ cerrada: true }); esperas.clear(); };
   ws.onmessage = e => { const m = JSON.parse(e.data); esperas.get(m.id)?.(m); esperas.delete(m.id); };
-  js = f => new Promise((ok, mal) => { const id = ++n; esperas.set(id, m => m.result?.exceptionDetails ? mal(new Error(m.result.exceptionDetails.exception?.description)) : ok(m.result?.result?.value)); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: f, awaitPromise: true, returnByValue: true } })); });
+  js = f => new Promise((ok, mal) => { const id = ++n; if (ws.readyState !== 1) return mal(new Error('se cerró la conexión con la página')); esperas.set(id, m => m.cerrada ? mal(new Error('se cerró la conexión con la página')) : m.result?.exceptionDetails ? mal(new Error(m.result.exceptionDetails.exception?.description)) : ok(m.result?.result?.value)); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: f, awaitPromise: true, returnByValue: true } })); });
   await hasta('app lista', () => js('document.readyState === "complete" && !!document.querySelector("#acciones button")'));
   await js('window.fallos = []; addEventListener("error", e => fallos.push(e.message)); addEventListener("unhandledrejection", e => fallos.push(String(e.reason))); addEventListener("pointerdown", e => window.ultimo = [e.clientX, e.clientY, e.pointerType], true); 1');
   await espera(1500);
@@ -38,7 +44,7 @@ const ok = t => console.log('ok', t);
 const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat /sdcard/v.xml').matchAll(/<node [^>]*>/g)].map(x => x[0]).find(x => re.test(x)); if (!m) return null; const b = m.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/).slice(1).map(Number); return [(b[0] + b[2]) / 2 | 0, (b[1] + b[3]) / 2 | 0]; };
 
 (async () => {
-  sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; svc power stayon true; settings put secure stylus_handwriting_enabled 0');
+  sh('logcat -b crash -c'); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; svc power stayon true; settings put secure stylus_handwriting_enabled 0');
   adb('install', '-r', path.join(__dirname, '../docs/garabatos.apk')); ok('instalada, WebView ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || [''])[0]);
   await abrir(); foto('1-inicio'); await calibrar(); await tocar('.puerta[data-tema=gatos] button'); await hasta('tema', () => js('!!document.getElementById("vista").getBoundingClientRect().width')); await espera(1500); foto('2-gatos'); ok('tema de gatos');
   await util('grafito'); await tam(30); await raya(200, 200, 900, 260); assert.equal((await js('window.ultimo'))[2], 'pen', 'el lápiz del sistema llega como lápiz'); assert(await tinta() > 500); ok('grafito con lápiz');
@@ -50,7 +56,7 @@ const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat
   await acc('deshacer'); assert(await tinta() < a); await acc('rehacer'); ok('deshacer y rehacer');
   await acc('capas'); await tocar('#capa-nueva'); await tocar('#cerrar'); assert.equal(await tinta(), 0); await util('marcador'); await tam(90); await tocar('#primarios button:nth-child(2)'); await raya(200, 1250, 1700, 1250); foto('4-capas'); ok('capa nueva'); a = await tinta();
   const fallos = await js('fallos'); await espera(2500);
-  sh(`am force-stop ${APP}`); await abrir(); await calibrar(); await js('document.getElementById("vista").getBoundingClientRect().width') || await tocar('.puerta[data-tema=gatos] button'); await espera(3000);
+  sh(`am force-stop ${APP}`); await hasta('cierre', () => !sh(`pidof ${APP} || true`)); await abrir(); await calibrar(); await js('document.getElementById("vista").getBoundingClientRect().width') || await tocar('.puerta[data-tema=gatos] button'); await espera(3000);
   const b = await tinta(); assert(Math.abs(b - a) < a * .01 + 5, `al reabrir: ${a} y ${b}`); foto('5-reabierta'); ok('el dibujo sigue al cerrar y abrir');
   for (const f of ['png', 'pdf']) { await acc('descargar'); await tocar('#bajar-' + f); await hasta('hoja de compartir', () => /Chooser|Resolver/i.test(sh('dumpsys activity activities | grep -E "ResumedActivity|topResumed"'))); await espera(1500); foto('6-compartir-' + f); sh('input keyevent 4'); await espera(1500); ok('compartir ' + f); }
   adb('push', path.join(__dirname, 'foto.jpg'), '/sdcard/Pictures/foto.jpg'); sh('am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/foto.jpg'); await espera(2500);
@@ -58,5 +64,5 @@ const nodo = re => { sh('uiautomator dump /sdcard/v.xml'); const m = [...sh('cat
   const t = await hasta('foto en el selector', () => nodo(/content-desc="(Photo|Foto)[^"]*(taken|,|20\d\d)/i) || nodo(/text="foto\.jpg"/) || nodo(/resource-id="[^"]*(icon_thumbnail|thumbnail|icon_thumb)"/), 30); sh(`input tap ${t.join(' ')}`); await espera(2000);
   const mas = nodo(/text="(Add|Done|Agregar|Select|Open)[^"]*"/i); if (mas && !await js('!!document.getElementById("cuantas")')) sh(`input tap ${mas.join(' ')}`);
   await hasta('calcado', () => js('!!document.getElementById("cuantas")'), 30); assert(await tinta() > 1000); await espera(800); foto('8-calcado'); ok('calcado automático desde la galería');
-  const todos = [...fallos, ...await js('fallos')]; assert.deepEqual(todos, [], 'errores de la página'); console.log('todo bien'); process.exit(0);
-})().catch(e => { try { foto('fallo'); } catch {} console.error(e); process.exit(1); });
+  const todos = [...fallos, ...await js('fallos')]; assert.deepEqual(todos, [], 'errores de la página'); assert.deepEqual(caidas(), [], 'la app se cerró sola'); terminada = true; console.log('todo bien'); process.exit(0);
+})().catch(e => { try { foto('fallo'); } catch {} console.error(e); try { console.error(sh('logcat -b crash -d -t 40')); } catch {} process.exit(1); });
