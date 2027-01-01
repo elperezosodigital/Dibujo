@@ -51,6 +51,17 @@ const nodo = re => { sh('rm -f /sdcard/v.xml; uiautomator dump /sdcard/v.xml || 
   sh('logcat -b crash -c'); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put system accelerometer_rotation 0; settings put system user_rotation 0; svc power stayon true; settings put secure stylus_handwriting_enabled 0');
   adb('install', '-r', path.join(__dirname, '../docs/garabatos.apk')); ok('instalada, WebView ' + (sh('dumpsys webviewupdate').match(/Current WebView package[^\n]*/) || [''])[0]);
   await abrir(); foto('1-inicio'); await calibrar(); await tocar('.puerta[data-tema=gatos] button'); await hasta('tema', () => js('!!document.getElementById("vista").getBoundingClientRect().width')); await espera(1500); foto('2-gatos'); ok('tema de gatos');
+  if (process.env.DIFUMINO) { // diagnóstico: repite solo la mezcla y cuenta qué llegó y qué se pintó
+    await js('window.rastro = []; for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) document.getElementById("vista").addEventListener(t, e => rastro.push(t[7] + Math.round(e.clientX) + (t === "pointermove" ? "/" + (e.getCoalescedEvents?.().length) : "") + "p" + e.pressure.toFixed(1)), true); for (const c of document.querySelectorAll("canvas")) c.addEventListener("contextlost", () => rastro.push("PERDIDO " + c.id)); 1');
+    for (let v = 1; v <= 14; v++) {
+      if (v > 1) await acc('nueva'); await js('rastro.length = 0; 1');
+      await util('tinta'); await tam(90); await tocar('#primarios button:nth-child(1)'); await raya(300, 600, 880, 600); await tocar('#primarios button:nth-child(3)'); await raya(1040, 600, 1620, 600);
+      await util('difumino'); await tam(60); for (let i = 0; i < 4; i++) { await raya(800, 600, 1150, 600, 'stylus', 700); await raya(1150, 600, 800, 600, 'stylus', 700); }
+      console.log('vez', v, await js('(() => { const q = document.getElementById("pintura").getContext("2d").getImageData(0, 600, 1920, 1).data; let n = 0; for (let x = 700; x < 1200; x++) if (q[x * 4] > 40 && q[x * 4 + 2] > 60 && q[x * 4 + 3] > 60) n++; return n + " | " + [320, 600, 850, 900, 940, 980, 1020, 1060, 1300, 1600].map(x => x + ":" + [...q.slice(x * 4, x * 4 + 4)].join(",")).join("  "); })()'));
+      console.log('   ', await js('rastro.join(" ")'));
+    }
+    terminada = true; process.exit(0);
+  }
   await util('grafito'); await tam(30); await raya(200, 200, 900, 260); assert.equal((await js('window.ultimo'))[2], 'pen', 'el lápiz del sistema llega como lápiz'); assert(await tinta() > 500); ok('grafito con lápiz');
   await util('tinta'); await tam(90); await tocar('#primarios button:nth-child(1)'); await raya(300, 600, 880, 600); await tocar('#primarios button:nth-child(3)'); await raya(1040, 600, 1620, 600);
   await util('difumino'); await tam(60); for (let i = 0; i < 4; i++) { await raya(800, 600, 1150, 600, 'stylus', 700); await raya(1150, 600, 800, 600, 'stylus', 700); }
