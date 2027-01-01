@@ -1,0 +1,5 @@
+node_modules/
+*.keystore
+*.p8
+clave.properties
+www/
