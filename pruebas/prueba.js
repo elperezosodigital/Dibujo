@@ -75,6 +75,7 @@ const TEMAS = require('../docs/temas.js'), url = 'file://' + path.join(__dirname
     console.log('ok', t);
   }
   if (!solo) assert.deepEqual(...Object.values(vistas));
+  assert.equal(await p.evaluate('(() => {' + require('fs').readFileSync(__dirname + '/borde.js', 'utf8') + '})()'), '{}', 'manchas del difumino en los bordes');
   // lápiz con presión, palma y pellizco
   const q = await p.evaluate(async () => {
     const v = document.getElementById('vista'), r = v.getBoundingClientRect(), ev = (n, id, tipo, x, y, pressure = .5) => v.dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: tipo, clientX: r.left + x, clientY: r.top + y, pressure, bubbles: true, cancelable: true }));

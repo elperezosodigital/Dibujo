@@ -131,11 +131,12 @@ const Motor = (() => {
     }
   }
 
+  // Se borra a mano: con 'copy', si lo leído cae fuera de la hoja puede quedar color de la pasada anterior.
   // Mezcla lo que hay en A, suavizado, con lo que hay en B: color = viejo*(1-f) + mezcla*f
   function difuminar(c, ax, ay, bx, by, d, f) {
     const n = parche.canvas.width; if (d < 2) return;
-    chico.globalCompositeOperation = 'copy'; chico.drawImage(c.canvas, ax - d / 2, ay - d / 2, d, d, 0, 0, 16, 16);
-    parche.globalCompositeOperation = 'copy'; parche.imageSmoothingQuality = 'high'; parche.drawImage(chico.canvas, 0, 0, n, n);
+    chico.clearRect(0, 0, 16, 16); chico.drawImage(c.canvas, ax - d / 2, ay - d / 2, d, d, 0, 0, 16, 16);
+    parche.globalCompositeOperation = 'source-over'; parche.clearRect(0, 0, n, n); parche.imageSmoothingQuality = 'high'; parche.drawImage(chico.canvas, 0, 0, n, n);
     parche.globalCompositeOperation = 'destination-in'; parche.drawImage(mascara, 0, 0, n, n);
     c.globalAlpha = f; c.globalCompositeOperation = 'destination-out'; c.drawImage(mascara, bx - d / 2, by - d / 2, d, d);
     c.globalCompositeOperation = 'lighter'; c.drawImage(parche.canvas, bx - d / 2, by - d / 2, d, d);
