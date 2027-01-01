@@ -19,3 +19,5 @@ En `docs/`:
 
 `node pruebas/prueba.js` recorre todas las funciones en los dos temas (necesita Playwright).
 
+`node pruebas/android.js` instala el APK en un emulador de Android encendido y lo usa con lápiz y toques del sistema. GitHub lo corre en cada pull request.
+
