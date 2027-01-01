@@ -34,7 +34,7 @@ jobs:
           done
           cat emulador.log; exit 1
       - name: Recorrer la app instalada
-        run: FOTOS=fotos node pruebas/android.js
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" FOTOS=fotos node pruebas/android.js
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: tableta-android, path: fotos }
