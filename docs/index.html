@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Garabatos</title>
+<meta name="claude:search" content="Garabatos, aplicación de dibujo para niños, en español, con dos temas visuales y las mismas funciones: uno de gatos y otro de misiones con autos, videojuegos y detectives. Se dibuja con el dedo, lápiz digital o ratón; tiene lápices de grafito de 9H a 9B, difumino, cuentagotas, círculo de color, balde, stickers, fotos para calcar, láminas para colorear y un cuaderno de hojas. Parecida a un Paint infantil.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Garabatos">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icono.png">
+<link rel="icon" href="icono.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<main id="inicio">
+  <h1>Garabatos</h1>
+  <div id="puertas"></div>
+</main>
+
+<div id="taller" hidden>
+  <div id="fondo" aria-hidden="true"></div>
+  <header>
+    <h2 id="saludo"></h2>
+    <div id="acciones" role="toolbar" aria-label="Acciones"></div>
+  </header>
+  <div id="herramientas" role="toolbar" aria-label="Herramientas"></div>
+  <section id="mesa">
+    <div id="hoja">
+      <div id="mascota" aria-hidden="true"></div>
+      <div id="papel"><div id="vista" role="img" aria-label="Hoja de dibujo"><canvas id="foto"></canvas><canvas id="pintura"></canvas><canvas id="trazo"></canvas><canvas id="lineas"></canvas></div></div>
+    </div>
+    <button id="ver-todo" hidden>Ver toda la hoja</button>
+    <div id="barra" hidden></div>
+  </section>
+  <aside id="opciones">
+    <label id="grosor">Grosor<input id="tam" type="range" min="3" max="100" value="12"><i id="punto"></i></label>
+    <div id="grupo-grafito"><h4>Lápices de grafito</h4><div id="grados" role="group" aria-label="Lápices de grafito"></div></div>
+    <div id="grupo-color">
+      <h4>Primarios</h4><div class="muestras" id="primarios"></div>
+      <h4>Más colores</h4><div class="muestras" id="colores"></div>
+      <button id="abrir-rueda"><i></i>Círculo de color</button>
+    </div>
+  </aside>
+  <p id="aviso" role="status"></p>
+</div>
+
+<input id="archivo" type="file" accept="image/*" hidden>
+<dialog id="panel" aria-labelledby="titulo"><div class="barra"><h3 id="titulo"></h3><button id="cerrar">Cerrar</button></div><div id="lista"></div></dialog>
+<script src="temas.js"></script>
+<script src="motor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

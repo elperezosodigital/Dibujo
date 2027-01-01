@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Garabatos</string>
+    <string name="title_activity_main">Garabatos</string>
+    <string name="package_name">com.elperezosodigital.garabatos</string>
+    <string name="custom_url_scheme">com.elperezosodigital.garabatos</string>
+</resources>
