@@ -76,6 +76,11 @@ const TEMAS = require('../docs/temas.js'), url = 'file://' + path.join(__dirname
   }
   if (!solo) assert.deepEqual(...Object.values(vistas));
   assert.equal(await p.evaluate('(() => {' + require('fs').readFileSync(__dirname + '/borde.js', 'utf8') + '})()'), '{}', 'manchas del difumino en los bordes');
+  const opaco = await p.evaluate(() => { // mezclar muchas veces no debe desteñir
+    const l = Motor.lienzo(1920, 1440), c = l.pintura; c.fillStyle = '#e5162b'; c.fillRect(400, 200, 560, 600); c.fillStyle = '#0a4fd6'; c.fillRect(960, 200, 560, 600);
+    for (let i = 0; i < 20; i++) Motor.ejecutar(l, { t: 'difumino', c: '', g: 40, esp: false, sem: 1, gr: 9, pts: [880, 500, .5, 0, 960, 500, .5, 0, 1040, 500, .5, 0] });
+    const d = c.getImageData(860, 470, 200, 60).data; let s = 0; for (let k = 3; k < d.length; k += 4) s += d[k]; return s / 12000;
+  }); assert(opaco > 252, 'el difumino destiñe: ' + opaco);
   // lápiz con presión, palma y pellizco
   const q = await p.evaluate(async () => {
     const v = document.getElementById('vista'), r = v.getBoundingClientRect(), ev = (n, id, tipo, x, y, pressure = .5) => v.dispatchEvent(new PointerEvent(n, { pointerId: id, pointerType: tipo, clientX: r.left + x, clientY: r.top + y, pressure, bubbles: true, cancelable: true }));
