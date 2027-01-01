@@ -5,7 +5,7 @@ const Nube = (() => {
   const REGISTRO = { android: false, ios: '' };
   const API = 'https://www.googleapis.com/drive/v3/files', SUBIR = 'https://www.googleapis.com/upload/drive/v3/files', CARPETA = 'application/vnd.google-apps.folder';
   const plataforma = window.Capacitor?.getPlatform?.(), nativo = (m, o = {}) => window.Capacitor.nativePromise('Nube', m, { clientId: REGISTRO.ios, ...o });
-  let e = { activa: false, subidas: {}, archivos: {} }, casa, corriendo = null, otra = false, reloj = null, motivo = '';
+  let e = { activa: false, subidas: {}, archivos: {} }, casa, corriendo = null, otra = false, reloj = null, motivo = '', entrando = null;
   const disponible = plataforma === 'android' ? REGISTRO.android : plataforma === 'ios' ? !!REGISTRO.ios : false;
   const anotar = () => localStorage.setItem('nube', JSON.stringify(e));
   const poner = m => { motivo = m; casa?.alCambiar?.(); };
@@ -67,7 +67,8 @@ const Nube = (() => {
     get activa() { return e.activa; }, get motivo() { return motivo; },
     iniciar(c) { casa = c; try { e = { ...e, ...JSON.parse(localStorage.getItem('nube') || '{}') }; } catch {} if (!disponible) return; addEventListener('online', sincronizar); addEventListener('visibilitychange', sincronizar); sincronizar(); },
     avisar() { if (!disponible || !e.activa) return; clearTimeout(reloj); reloj = setTimeout(sincronizar, 15000); }, // espera una pausa para no frenar el lápiz
-    async conectar() { await nativo('token', { interactivo: true }); e.activa = true; anotar(); sincronizar(); },
+    get entrando() { return !!entrando; },
+    conectar() { return entrando ||= nativo('token', { interactivo: true }).then(() => { e.activa = true; anotar(); sincronizar(); }).finally(() => { entrando = null; }); }, // varios toques abren una sola ventana de Google
     async salir() {
       try { const { token } = await nativo('token', { interactivo: false }); await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', mode: 'no-cors', body: new URLSearchParams({ token }) }); } catch {} // retira el permiso en Google
       e = { activa: false, subidas: {}, archivos: {} }; anotar(); clearTimeout(reloj); reloj = null; motivo = ''; await nativo('salir').catch(() => {}); },

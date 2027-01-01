@@ -218,7 +218,9 @@ async function textoDrive() {
 }
 function verDrive() {
   abrirPanel('Google Drive'); const b = (id, t, f) => el('button', { id, className: 'opcion', textContent: t, onclick: f });
-  const conectar = async () => { try { await Nube.conectar(); verDrive(); } catch { avisar('No se conectó con Google Drive. Los dibujos siguen guardados en la tableta.', 5000); cerrarPanel(); } };
+  const abriendo = b => { b.disabled = true; b.textContent = 'Abriendo Google…'; };
+  const conectar = async e => { abriendo(e.target); try { await Nube.conectar(); verDrive(); } catch { avisar('No se conectó con Google Drive. Los dibujos siguen guardados en la tableta.', 5000); cerrarPanel(); } };
+  if (Nube.entrando) setTimeout(() => $('drive-conectar') && abriendo($('drive-conectar')));
   if (!Nube.activa) return $('lista').append(el('p', { textContent: 'Cada hoja se copia en el Google Drive de quien dibuja en esta tableta. Garabatos solo puede ver los archivos que ella misma crea. Los dibujos también se quedan en la tableta.' }), b('drive-conectar', 'Conectar con Google', conectar));
   $('lista').append(el('p', { id: 'estado-drive' }), b('drive-conectar', 'Volver a conectar', conectar), b('drive-traer', 'Traer dibujos de Drive', traerDeDrive), b('drive-salir', 'Desconectar', async e => { if (!e.target.dataset.ok) { e.target.dataset.ok = 1; e.target.textContent = '¿Seguro? Toque otra vez'; return; } await Nube.salir(); verDrive(); }));
   textoDrive();
