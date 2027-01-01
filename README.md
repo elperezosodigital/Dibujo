@@ -21,3 +21,13 @@ En `docs/`:
 
 `node pruebas/android.js` instala el APK en un emulador de Android encendido y lo usa con lápiz y toques del sistema. GitHub lo corre en cada pull request.
 
+`node pruebas/nube.js` prueba la copia en Google Drive contra un Drive de mentira.
+
+## Google Drive
+
+`docs/nube.js` copia cada hoja en la carpeta Garabatos de la cuenta conectada: un PNG para verla y un archivo para editarla. Usa solo el permiso `drive.file`. El botón aparece cuando la app está registrada en Google Cloud:
+
+1. Crear un proyecto y activar Google Drive API.
+2. Publicar la pantalla de consentimiento como externa y en producción. En modo de prueba, el permiso vence a los siete días.
+3. Crear un cliente de Android con el paquete `com.elperezosodigital.garabatos` y la huella SHA-1 de la clave de firma, y poner `android: true` en `REGISTRO`.
+4. Crear un cliente de iOS con el mismo identificador y poner su ID en `REGISTRO.ios`.

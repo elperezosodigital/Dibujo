@@ -48,7 +48,7 @@ const bd = async (tiendas, modo, f) => {
 const aBlob = c => new Promise((ok, mal) => c.toBlob(b => b ? ok(b) : mal(new Error('sin imagen')), 'image/png'));
 let reloj = null, cola = Promise.resolve(), falloAvisado = false;
 function cambio() { pagina.cambiada = Date.now(); clearTimeout(reloj); reloj = setTimeout(guardar, 700); }
-// Único punto donde se guarda una hoja: aquí se conectará la copia en la nube.
+// Único punto donde se guarda una hoja; después avisa a la copia en Drive (nube.js).
 function guardar() {
   clearTimeout(reloj); reloj = null;
   const p = pagina; if (!p || !p.cambiada) return cola;
@@ -59,7 +59,7 @@ function guardar() {
     for (const [k, b] of png) p.blobs[k] = await (await b).arrayBuffer(); // bytes y no Blob: WebKit no siempre deja guardar Blob
     copia.blobs = Object.fromEntries(p.capas.filter(c => p.blobs[c.id]).map(c => [c.id, p.blobs[c.id]]));
     await bd(['paginas', 'indice'], 'readwrite', (a, b) => { a.put(copia); b.put({ id: p.id, tema: p.tema, cambiada: p.cambiada, mini }); });
-    document.body.dataset.guardado = copia.cambiada;
+    document.body.dataset.guardado = copia.cambiada; Nube.avisar();
   }).catch(() => { if (!falloAvisado) { falloAvisado = true; avisar('Este navegador no deja guardar las hojas. Descargue el dibujo para no perderlo.', 8000); } });
 }
 addEventListener('visibilitychange', () => { if (document.hidden && reloj) guardar(); });
@@ -136,6 +136,12 @@ function componer(k = 1, conFoto = false, fondo = true) { // todas las capas vis
   const m = laminaVisible(); if (m) x.drawImage(arte[m.tema + 'laminas' + m.i], 0, 0, W * k, H * k);
   return x.canvas;
 }
+// Cualquier hoja guardada a una imagen, sin abrirla
+function dibujarHoja(p) {
+  const x = nuevo(W, H), l = Motor.lienzo(W, H); let m = null; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  for (const c of p.capas) if (c.ver) { const ops = opsDe(c.id, p); Motor.limpiar(l); for (const o of ops) Motor.ejecutar(l, o); x.globalAlpha = c.alfa; x.drawImage(l.pintura.canvas, 0, 0); m ||= Motor.laminaDe(ops); }
+  x.globalAlpha = 1; Motor.soltarLienzo(l); if (m) x.drawImage(arte[m.tema + 'laminas' + m.i], 0, 0, W, H); return x.canvas;
+}
 // Una hoja entera como lista de operaciones para copiarla en otra, respetando sus capas.
 function aplanar(p) {
   const v = p.capas.filter(c => c.ver && opsDe(c.id, p).length);
@@ -194,10 +200,40 @@ function verCapas() {
       el('button', { textContent: 'Subir', disabled: i === pagina.capas.length - 1, onclick: mover(1) }), el('button', { textContent: 'Bajar', disabled: !i, onclick: mover(-1) }), borrar));
   });
 }
+Nube.iniciar({
+  indice: () => bd(['indice'], 'readonly', s => s.getAll()),
+  hoja: async id => { const p = await bd(['paginas'], 'readonly', s => s.get(id)); return p && alDia(p); },
+  async png(p) { await cargarArte; const c = dibujarHoja(p), b = await aBlob(c); c.width = 0; return b; },
+  async recibir(p) {
+    await cargarArte; const c = dibujarHoja(p), m = nuevo(480, 360); m.drawImage(c, 0, 0, 480, 360); c.width = 0; const mini = m.canvas.toDataURL('image/png');
+    await bd(['paginas', 'indice'], 'readwrite', (a, b) => { a.put({ ...p, blobs: {} }); b.put({ id: p.id, tema: p.tema, cambiada: p.cambiada, mini }); });
+  },
+  alCambiar() { if ($('panel').open && $('estado-drive')) textoDrive(); },
+});
+async function textoDrive() {
+  const n = (await Nube.faltan().catch(() => [])).length, e = $('estado-drive'); if (!e) return;
+  const cuantas = n === 1 ? 'Falta 1 hoja' : `Faltan ${n} hojas`;
+  e.textContent = { permiso: 'Google pide entrar otra vez. Toque «Volver a conectar».', red: `${cuantas}. Se subirán solas cuando haya internet.`, lleno: `${cuantas}. Drive no aceptó la copia: revise si la cuenta tiene espacio.`, subiendo: `Subiendo… ${cuantas.toLowerCase()}.` }[Nube.motivo] || (n ? `${cuantas} por subir.` : 'Todas las hojas están guardadas en Drive, en la carpeta Garabatos.');
+  $('drive-conectar').hidden = Nube.motivo !== 'permiso';
+}
+function verDrive() {
+  abrirPanel('Google Drive'); const b = (id, t, f) => el('button', { id, className: 'opcion', textContent: t, onclick: f });
+  const conectar = async () => { try { await Nube.conectar(); verDrive(); } catch { avisar('No se conectó con Google Drive. Los dibujos siguen guardados en la tableta.', 5000); cerrarPanel(); } };
+  if (!Nube.activa) return $('lista').append(el('p', { textContent: 'Cada hoja se copia en el Google Drive de quien dibuja en esta tableta. Garabatos solo puede ver los archivos que ella misma crea. Los dibujos también se quedan en la tableta.' }), b('drive-conectar', 'Conectar con Google', conectar));
+  $('lista').append(el('p', { id: 'estado-drive' }), b('drive-conectar', 'Volver a conectar', conectar), b('drive-traer', 'Traer dibujos de Drive', traerDeDrive), b('drive-salir', 'Desconectar', async e => { if (!e.target.dataset.ok) { e.target.dataset.ok = 1; e.target.textContent = '¿Seguro? Toque otra vez'; return; } await Nube.salir(); verDrive(); }));
+  textoDrive();
+}
+async function traerDeDrive() {
+  abrirPanel('Traer dibujos de Drive'); const nota = el('p', { textContent: 'Buscando…' }); $('lista').append(nota); let l;
+  try { l = await Nube.enDrive(); } catch { nota.textContent = 'No se pudo abrir Drive. Revise el internet y pruebe otra vez.'; return; }
+  nota.textContent = l.length ? 'Estos dibujos están en Drive y no en esta tableta.' : 'Todos los dibujos de Drive ya están en esta tableta.';
+  for (const f of l) { const b = el('button', { className: 'opcion', textContent: `${f.nombre} · ${TEMAS[f.tema]?.saludo || ''}`, onclick: async () => { b.disabled = true; try { await Nube.traer(f); b.textContent = 'Listo, está en el cuaderno'; } catch { b.disabled = false; avisar('No se pudo traer ese dibujo.'); } } }); $('lista').append(b); }
+}
 async function verCuaderno() {
   abrirPanel('Cuaderno', 'grande'); await guardar();
   let hojas; try { hojas = await bd(['indice'], 'readonly', s => s.getAll()); } catch { hojas = []; }
   hojas = hojas.filter(h => h.tema === tema).sort((a, b) => b.cambiada - a.cambiada); $('lista').replaceChildren();
+  if (Nube.disponible) $('lista').append(el('button', { id: 'abrir-drive', className: 'opcion', textContent: 'Google Drive', style: 'grid-column:1/-1', onclick: verDrive }));
   if (!hojas.length) $('lista').append(el('p', { textContent: 'El cuaderno está vacío. Cada dibujo se guarda solo, en su propia hoja.' }));
   for (const h of hojas) {
     const d = el('div', { className: 'pie' }), actual = h.id === pagina.id;
