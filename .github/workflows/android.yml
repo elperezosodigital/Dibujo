@@ -1,0 +1,31 @@
+name: Android
+on:
+  pull_request:
+    paths: ['docs/**', 'android/**', 'pruebas/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  tableta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Permitir la aceleración
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Arrancar una tableta Android 14
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          I='system-images;android-34;google_apis;x86_64'
+          (yes || true) | sdkmanager --install "$I" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n tableta -k "$I" -d pixel_tablet
+          nohup emulator -avd tableta -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulador.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+      - name: Recorrer la app instalada
+        run: FOTOS=fotos node pruebas/android.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: tableta-android, path: fotos }
